@@ -1,0 +1,1298 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Generator Modul Ajar Pembelajaran Mendalam (Kemendikdasmen 2025)</title>
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- docx.js (UMD Browser Build) & FileSaver.js -->
+  <script src="https://unpkg.com/docx@8.5.0/build/index.umd.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    body { font-family: 'Inter', sans-serif; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased pb-24">
+
+  <!-- Top Navbar -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="bg-indigo-600 text-white text-xs font-bold px-2.5 py-0.5 rounded-full">FASE 2 &bull; AI INTEGRATED</span>
+          <span class="text-xs font-medium text-slate-500">Kurikulum Merdeka &bull; Pembelajaran Mendalam 2025</span>
+        </div>
+        <h1 class="text-lg sm:text-xl font-bold text-slate-900 mt-1">Generator Modul Ajar Pembelajaran Mendalam</h1>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" onclick="fillDummyData()" class="px-3.5 py-2 text-xs sm:text-sm font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg hover:bg-emerald-100 transition">
+          Isi Contoh Data
+        </button>
+        <button type="button" onclick="clearForm()" class="px-3.5 py-2 text-xs sm:text-sm font-medium bg-rose-50 text-rose-700 border border-rose-200 rounded-lg hover:bg-rose-100 transition">
+          Kosongkan Form
+        </button>
+        <button type="button" onclick="generateDocx()" class="px-4 py-2 text-xs sm:text-sm font-semibold bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 shadow-sm transition flex items-center gap-1.5">
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          Unduh Modul Ajar (.docx)
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="max-w-5xl mx-auto px-4 sm:px-6 mt-6 space-y-6">
+
+    <!-- PANEL INPUT CEPAT GENERATOR AI (FASE 2) -->
+    <section class="bg-gradient-to-br from-indigo-900 via-indigo-800 to-blue-900 text-white rounded-2xl shadow-lg p-6 border border-indigo-700">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-indigo-700/70 pb-4 mb-5">
+        <div>
+          <span class="inline-block bg-amber-400/20 text-amber-300 border border-amber-400/40 text-[11px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider mb-1">
+            Asisten AI Kemendikdasmen 2025
+          </span>
+          <h2 class="text-lg font-bold text-white">Input Cepat Generator Modul Ajar Otomatis</h2>
+          <p class="text-xs text-indigo-200 mt-0.5">Isi parameter dasar di bawah ini, lalu biarkan AI menyusun seluruh komponen Modul Ajar Pembelajaran Mendalam ke dalam formulir.</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div>
+          <label class="block text-xs font-semibold text-indigo-100 mb-1">Jenjang / Fase / Kelas *</label>
+          <input type="text" id="aiFaseKelas" value="SD / Fase C / Kelas V" placeholder="Contoh: SD / Fase C / Kelas V" class="w-full rounded-lg bg-white/10 border border-indigo-400/40 text-white placeholder-indigo-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-indigo-100 mb-1">Mata Pelajaran *</label>
+          <input type="text" id="aiMataPelajaran" value="Ilmu Pengetahuan Alam dan Sosial (IPAS)" placeholder="Contoh: IPAS, Matematika, Bahasa Indonesia" class="w-full rounded-lg bg-white/10 border border-indigo-400/40 text-white placeholder-indigo-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-indigo-100 mb-1">Topik / Materi Pokok *</label>
+          <input type="text" id="aiTopikMateri" value="Sistem Pernapasan Manusia dan Menjaga Kesehatan Paru-Paru" placeholder="Masukkan topik utama..." class="w-full rounded-lg bg-white/10 border border-indigo-400/40 text-white placeholder-indigo-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-indigo-100 mb-1">Jumlah Pertemuan</label>
+          <select id="aiJumlahPertemuan" class="w-full rounded-lg bg-indigo-950 border border-indigo-400/40 text-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400">
+            <option value="1">1 Pertemuan</option>
+            <option value="2" selected>2 Pertemuan</option>
+            <option value="3">3 Pertemuan</option>
+            <option value="4">4 Pertemuan</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-indigo-100 mb-1">Alokasi JP per Pertemuan</label>
+          <input type="text" id="aiJpPerPertemuan" value="3 JP (3 x 35 menit)" placeholder="Contoh: 3 JP (3 x 35 menit)" class="w-full rounded-lg bg-white/10 border border-indigo-400/40 text-white placeholder-indigo-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-indigo-100 mb-1">Model Pembelajaran Utama</label>
+          <select id="aiModelPembelajaran" class="w-full rounded-lg bg-indigo-950 border border-indigo-400/40 text-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400">
+            <option value="Problem Based Learning (PBL)" selected>Problem Based Learning (PBL)</option>
+            <option value="Discovery Learning">Discovery Learning</option>
+            <option value="Project Based Learning (PjBL)">Project Based Learning (PjBL)</option>
+            <option value="Inquiry Learning (Inkuiri)">Inquiry Learning (Inkuiri)</option>
+            <option value="Cooperative Learning">Cooperative Learning</option>
+          </select>
+        </div>
+        <div class="sm:col-span-2 lg:col-span-3">
+          <label class="block text-xs font-semibold text-indigo-100 mb-1">Catatan Khusus / Kebutuhan Murid / Diferensiasi Kelas</label>
+          <input type="text" id="aiCatatanDiferensiasi" value="Kelas terdiri dari 32 murid dengan gaya belajar beragam, termasuk 1 murid lamban belajar (slow learner) yang membutuhkan pendampingan visual bertahap." placeholder="Misal: kondisi sarana kelas, karakteristik murid, atau konteks lingkungan sekolah..." class="w-full rounded-lg bg-white/10 border border-indigo-400/40 text-white placeholder-indigo-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400" />
+        </div>
+      </div>
+
+      <div class="mt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-indigo-700/70">
+        <div id="aiStatusBox" class="text-xs text-indigo-200 flex items-center gap-2">
+          <span>Siap menyusun perangkat ajar terstruktur sesuai Panduan Kemendikdasmen 2025.</span>
+        </div>
+        <button type="button" id="btnGenerateAI" onclick="generateModulWithAI()" class="px-5 py-2.5 text-sm font-bold bg-amber-400 text-indigo-950 rounded-xl hover:bg-amber-300 shadow-md transition flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed">
+          <svg id="aiSpinner" class="animate-spin h-4 w-4 text-indigo-950 hidden" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+          </svg>
+          <span id="btnGenerateAIText">✨ Generate Modul Ajar dengan AI</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Pengaturan Format Dokumen Word -->
+    <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+      <h2 class="text-sm font-bold uppercase tracking-wider text-indigo-700 mb-3">Pengaturan Dokumen Word (.docx)</h2>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Ukuran Kertas</label>
+          <select id="paperSize" class="w-full rounded-lg border-slate-300 border px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+            <option value="F4" selected>F4 / Folio (21,5 cm x 33 cm)</option>
+            <option value="A4">A4 (21 cm x 29,7 cm)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Jenis Huruf (Font)</label>
+          <select id="fontFamily" class="w-full rounded-lg border-slate-300 border px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+            <option value="Times New Roman" selected>Times New Roman (Resmi)</option>
+            <option value="Arial">Arial (Modern)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Ukuran Huruf Utama</label>
+          <select id="fontSize" class="w-full rounded-lg border-slate-300 border px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+            <option value="11">11 pt</option>
+            <option value="12" selected>12 pt</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <!-- 1. IDENTITAS MODUL -->
+    <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
+      <div class="border-b border-slate-100 pb-3 mb-4">
+        <h2 class="text-base font-bold text-slate-900">1. Identitas Modul</h2>
+        <p class="text-xs text-slate-500">Informasi administratif satuan pendidikan, mata pelajaran, dan penyusun modul.</p>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Satuan Pendidikan</label>
+          <input type="text" id="satuanPendidikan" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Mata Pelajaran</label>
+          <input type="text" id="mataPelajaran" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Fase / Kelas / Semester</label>
+          <input type="text" id="faseKelas" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Topik / Materi Pokok</label>
+          <input type="text" id="topikMateri" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Alokasi Waktu (JP &amp; Jumlah Pertemuan)</label>
+          <input type="text" id="alokasiWaktu" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Tahun Ajaran</label>
+          <input type="text" id="tahunAjaran" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Penyusun / Guru</label>
+          <input type="text" id="namaPenyusun" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">NIP Penyusun</label>
+          <input type="text" id="nipPenyusun" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. A. IDENTIFIKASI -->
+    <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
+      <div class="border-b border-slate-100 pb-3 mb-4">
+        <h2 class="text-base font-bold text-slate-900">2. Bagian A: Identifikasi</h2>
+        <p class="text-xs text-slate-500">Pemetaan kesiapan awal murid dan pemilihan 8 Dimensi Profil Lulusan (Kemendikdasmen 2025).</p>
+      </div>
+
+      <div class="mb-5">
+        <label class="block text-xs font-semibold text-slate-700 mb-1">Asesmen Awal / Kesiapan Murid (Opsional)</label>
+        <textarea id="asesmenAwal" rows="3" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" placeholder="Deskripsi kesiapan belajar murid dan tindak lanjut diferensiasi..."></textarea>
+      </div>
+
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-2">Dimensi Profil Lulusan (8 Dimensi Resmi Kemendikdasmen 2025)</label>
+        <div id="dimensiContainer" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+      </div>
+    </section>
+
+    <!-- 3. B. DESAIN PEMBELAJARAN -->
+    <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
+      <div class="border-b border-slate-100 pb-3 mb-4">
+        <h2 class="text-base font-bold text-slate-900">3. Bagian B: Desain Pembelajaran</h2>
+        <p class="text-xs text-slate-500">Capaian, tujuan, pemahaman bermakna, pertanyaan pemantik, dan 4 kerangka Pembelajaran Mendalam.</p>
+      </div>
+
+      <div class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Capaian Pembelajaran (CP)</label>
+          <textarea id="capaianPembelajaran" rows="3" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></textarea>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Tujuan Pembelajaran (TP)</label>
+          <textarea id="tujuanPembelajaran" rows="3" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></textarea>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Pemahaman Bermakna</label>
+            <textarea id="pemahamanBermakna" rows="3" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></textarea>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Pertanyaan Pemantik</label>
+            <textarea id="pertanyaanPemantik" rows="3" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></textarea>
+          </div>
+        </div>
+
+        <div class="pt-2">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-700 mb-3">Kerangka Pembelajaran (4 Komponen Utama)</h3>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">1. Praktik Pedagogis (Model, Pendekatan &amp; Metode)</label>
+              <textarea id="praktikPedagogis" rows="3" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></textarea>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">2. Kemitraan Pembelajaran</label>
+              <textarea id="kemitraanPembelajaran" rows="3" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></textarea>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">3. Lingkungan Pembelajaran</label>
+              <textarea id="lingkunganPembelajaran" rows="3" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></textarea>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">4. Pemanfaatan Digital (Tanpa URL/Link Eksternal)</label>
+              <textarea id="pemanfaatanDigital" rows="3" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></textarea>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. C. PENGALAMAN BELAJAR (DINAMIS PER PERTEMUAN) -->
+    <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-100 pb-3 mb-4">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">4. Bagian C: Pengalaman Belajar (Langkah Pembelajaran)</h2>
+          <p class="text-xs text-slate-500">Memadukan 3 Pengalaman Belajar (Memahami, Mengaplikasi, Merefleksi), 3 Prinsip PM, dan Sintaks Model.</p>
+        </div>
+        <button type="button" onclick="addPertemuan()" class="px-3.5 py-2 text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-lg hover:bg-indigo-100 transition self-start sm:self-auto">
+          + Tambah Pertemuan
+        </button>
+      </div>
+
+      <div id="pertemuanContainer" class="space-y-6"></div>
+    </section>
+
+    <!-- 5. D. ASESMEN PEMBELAJARAN & TINDAK LANJUT -->
+    <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
+      <div class="border-b border-slate-100 pb-3 mb-4">
+        <h2 class="text-base font-bold text-slate-900">5. Bagian D: Asesmen Pembelajaran &amp; Tindak Lanjut</h2>
+        <p class="text-xs text-slate-500">Asesmen Formatif, Asesmen Sumatif, Rubrik KKTP 4 Tingkat, serta Remedial dan Pengayaan.</p>
+      </div>
+
+      <div class="space-y-4">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Asesmen Formatif (Assessment as &amp; for Learning)</label>
+            <textarea id="asesmenFormatif" rows="4" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></textarea>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Asesmen Sumatif (Assessment of Learning) &amp; Kriteria Kelulusan TP</label>
+            <textarea id="asesmenSumatif" rows="4" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></textarea>
+          </div>
+        </div>
+
+        <!-- Tabel KKTP Dinamis -->
+        <div class="pt-2">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+            <label class="block text-xs font-bold uppercase tracking-wider text-indigo-700">Rubrik Kriteria Ketercapaian Tujuan Pembelajaran (KKTP - 4 Tingkat)</label>
+            <button type="button" onclick="addKktpRow()" class="px-3 py-1.5 text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-lg hover:bg-indigo-100 transition self-start sm:self-auto">
+              + Tambah Kriteria KKTP / Rubrik
+            </button>
+          </div>
+          <div id="kktpContainer" class="space-y-4"></div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Rencana Tindak Lanjut: Remedial</label>
+            <textarea id="rencanaRemedial" rows="3" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></textarea>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Rencana Tindak Lanjut: Pengayaan</label>
+            <textarea id="rencanaPengayaan" rows="3" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></textarea>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. PENGESAHAN -->
+    <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
+      <div class="border-b border-slate-100 pb-3 mb-4">
+        <h2 class="text-base font-bold text-slate-900">6. Bagian Pengesahan</h2>
+        <p class="text-xs text-slate-500">Data Kepala Sekolah dan tempat/tanggal pengesahan di bagian akhir dokumen.</p>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Kepala Sekolah</label>
+          <input type="text" id="namaKepsek" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">NIP Kepala Sekolah</label>
+          <input type="text" id="nipKepsek" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Tempat &amp; Tanggal Pengesahan</label>
+          <input type="text" id="tempatTanggal" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+      </div>
+    </section>
+
+    <!-- Bottom Action Bar -->
+    <div class="flex justify-end pt-2">
+      <button type="button" onclick="generateDocx()" class="w-full sm:w-auto px-6 py-3 text-sm font-bold bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 shadow-md transition flex items-center justify-center gap-2">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+        </svg>
+        Unduh Modul Ajar (.docx)
+      </button>
+    </div>
+
+  </main>
+
+  <script>
+    // 8 Dimensi Profil Lulusan Resmi Kemendikdasmen 2025
+    const DIMENSI_LIST = [
+      { id: "d1", name: "Keimanan dan Ketakwaan terhadap Tuhan YME" },
+      { id: "d2", name: "Kewargaan" },
+      { id: "d3", name: "Penalaran Kritis" },
+      { id: "d4", name: "Kreativitas" },
+      { id: "d5", name: "Kolaborasi" },
+      { id: "d6", name: "Kemandirian" },
+      { id: "d7", name: "Kesehatan" },
+      { id: "d8", name: "Komunikasi" }
+    ];
+
+    let pertemuanData = [];
+    let kktpData = [];
+
+    // =========================================================
+    // INTEGRASI GEMINI API VIA VERCEL SERVERLESS (FASE 2)
+    // =========================================================
+    async function generateModulWithAI() {
+      const faseKelas = document.getElementById("aiFaseKelas").value.trim();
+      const mataPelajaran = document.getElementById("aiMataPelajaran").value.trim();
+      const topikMateri = document.getElementById("aiTopikMateri").value.trim();
+      const jumlahPertemuan = document.getElementById("aiJumlahPertemuan").value;
+      const jpPerPertemuan = document.getElementById("aiJpPerPertemuan").value.trim();
+      const modelPembelajaran = document.getElementById("aiModelPembelajaran").value;
+      const catatanDiferensiasi = document.getElementById("aiCatatanDiferensiasi").value.trim();
+
+      if (!faseKelas || !mataPelajaran || !topikMateri) {
+        setAiStatus("⚠️ Mohon lengkapi Jenjang/Fase/Kelas, Mata Pelajaran, dan Topik Materi terlebih dahulu.", "error");
+        return;
+      }
+
+      const btn = document.getElementById("btnGenerateAI");
+      const btnText = document.getElementById("btnGenerateAIText");
+      const spinner = document.getElementById("aiSpinner");
+
+      btn.disabled = true;
+      spinner.classList.remove("hidden");
+      btnText.textContent = "Menyusun Modul Ajar...";
+      setAiStatus("⏳ Sedang menghubungi Gemini API dan menyusun perangkat ajar terstruktur (10–25 detik)...", "loading");
+
+      try {
+        const response = await fetch("/api/generate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            faseKelas,
+            mataPelajaran,
+            topikMateri,
+            jumlahPertemuan,
+            jpPerPertemuan,
+            modelPembelajaran,
+            catatanDiferensiasi
+          })
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(result.error || "Gagal menghasilkan modul ajar dari server.");
+        }
+
+        // Isi otomatis seluruh komponen formulir dari JSON hasil AI
+        populateFormFromAI(result.data, {
+          faseKelas,
+          mataPelajaran,
+          topikMateri,
+          jumlahPertemuan,
+          jpPerPertemuan
+        });
+
+        setAiStatus("✅ Modul Ajar berhasil dibuat! Silakan periksa atau sunting isi formulir di bawah sebelum mengunduh (.docx).", "success");
+      } catch (err) {
+        console.error("Generate AI Error:", err);
+        setAiStatus(`❌ Gagal: ${err.message}`, "error");
+      } finally {
+        btn.disabled = false;
+        spinner.classList.add("hidden");
+        btnText.textContent = "✨ Generate Modul Ajar dengan AI";
+      }
+    }
+
+    function setAiStatus(message, type) {
+      const box = document.getElementById("aiStatusBox");
+      box.textContent = message;
+      box.className = "text-xs flex items-center gap-2 font-medium ";
+      if (type === "error") {
+        box.classList.add("text-rose-200");
+      } else if (type === "success") {
+        box.classList.add("text-emerald-300");
+      } else {
+        box.classList.add("text-amber-200");
+      }
+    }
+
+    function populateFormFromAI(aiData, metaInput) {
+      // 1. Update Identitas Modul (pertahankan nama sekolah, penyusun, kepsek yang sudah ada)
+      document.getElementById("mataPelajaran").value = metaInput.mataPelajaran;
+      document.getElementById("faseKelas").value = metaInput.faseKelas;
+      document.getElementById("topikMateri").value = metaInput.topikMateri;
+      document.getElementById("alokasiWaktu").value = `${metaInput.jumlahPertemuan} Pertemuan (${metaInput.jpPerPertemuan})`;
+
+      // 2. Identifikasi
+      const ident = aiData.identifikasi || {};
+      document.getElementById("asesmenAwal").value = ident.asesmen_awal || "";
+
+      // Reset semua checkbox 8 Dimensi terlebih dahulu
+      DIMENSI_LIST.forEach(dim => {
+        document.getElementById(`chk_${dim.id}`).checked = false;
+        const descEl = document.getElementById(`desc_${dim.id}`);
+        descEl.value = "";
+        descEl.classList.add("hidden");
+      });
+
+      // Centang dimensi yang dipilih AI
+      if (Array.isArray(ident.dimensi_profil_lulusan)) {
+        ident.dimensi_profil_lulusan.forEach(item => {
+          const matched = DIMENSI_LIST.find(
+            d => d.name.toLowerCase() === (item.dimensi || "").trim().toLowerCase()
+          );
+          if (matched) {
+            document.getElementById(`chk_${matched.id}`).checked = true;
+            const descEl = document.getElementById(`desc_${matched.id}`);
+            descEl.value = item.deskripsi_ketercapaian || "";
+            descEl.classList.remove("hidden");
+          }
+        });
+      }
+
+      // 3. Desain Pembelajaran
+      const desain = aiData.desain_pembelajaran || {};
+      document.getElementById("capaianPembelajaran").value = desain.capaian_pembelajaran || "";
+
+      const tpList = Array.isArray(desain.tujuan_pembelajaran)
+        ? desain.tujuan_pembelajaran.map((tp, i) => `${i + 1}. ${tp.replace(/^\d+\.\s*/, "")}`).join("\n")
+        : (desain.tujuan_pembelajaran || "");
+      document.getElementById("tujuanPembelajaran").value = tpList;
+
+      document.getElementById("pemahamanBermakna").value = desain.pemahaman_bermakna || "";
+
+      const pemantikList = Array.isArray(desain.pertanyaan_pemantik)
+        ? desain.pertanyaan_pemantik.map((q, i) => `${i + 1}. ${q.replace(/^\d+\.\s*/, "")}`).join("\n")
+        : (desain.pertanyaan_pemantik || "");
+      document.getElementById("pertanyaanPemantik").value = pemantikList;
+
+      document.getElementById("praktikPedagogis").value = desain.praktik_pedagogis || "";
+      document.getElementById("kemitraanPembelajaran").value = desain.kemitraan_pembelajaran || "";
+      document.getElementById("lingkunganPembelajaran").value = desain.lingkungan_pembelajaran || "";
+      document.getElementById("pemanfaatanDigital").value = desain.pemanfaatan_digital || "";
+
+      // 4. Pengalaman Belajar (Dinamis per Pertemuan)
+      if (Array.isArray(aiData.pengalaman_belajar) && aiData.pengalaman_belajar.length > 0) {
+        pertemuanData = aiData.pengalaman_belajar.map(p => {
+          const hasTag = (arr, tag) => Array.isArray(arr) && arr.some(t => t.toLowerCase() === tag.toLowerCase());
+          return {
+            subtopik: p.tujuan_pertemuan || "",
+            alokasi: p.alokasi_waktu || metaInput.jpPerPertemuan,
+            prinsipMemahami: {
+              berkesadaran: hasTag(p.prinsip_awal, "Berkesadaran"),
+              bermakna: hasTag(p.prinsip_awal, "Bermakna"),
+              menggembirakan: hasTag(p.prinsip_awal, "Menggembirakan")
+            },
+            kegiatanMemahami: p.kegiatan_awal || "",
+            prinsipMengaplikasi: {
+              berkesadaran: hasTag(p.prinsip_inti, "Berkesadaran"),
+              bermakna: hasTag(p.prinsip_inti, "Bermakna"),
+              menggembirakan: hasTag(p.prinsip_inti, "Menggembirakan")
+            },
+            kegiatanMengaplikasi: p.kegiatan_inti || "",
+            prinsipMerefleksi: {
+              berkesadaran: hasTag(p.prinsip_penutup, "Berkesadaran"),
+              bermakna: hasTag(p.prinsip_penutup, "Bermakna"),
+              menggembirakan: hasTag(p.prinsip_penutup, "Menggembirakan")
+            },
+            kegiatanMerefleksi: p.kegiatan_penutup || ""
+          };
+        });
+        renderPertemuan();
+      }
+
+      // 5. Asesmen & Tindak Lanjut
+      const asesmen = aiData.asesmen_dan_tindak_lanjut || {};
+      document.getElementById("asesmenFormatif").value = asesmen.asesmen_formatif || "";
+      document.getElementById("asesmenSumatif").value = asesmen.asesmen_sumatif || "";
+
+      if (Array.isArray(asesmen.tabel_kktp) && asesmen.tabel_kktp.length > 0) {
+        kktpData = asesmen.tabel_kktp.map(row => ({
+          aspek: row.kriteria || "",
+          lv1: row.perlu_bimbingan || "",
+          lv2: row.cukup || "",
+          lv3: row.baik || "",
+          lv4: row.sangat_baik || ""
+        }));
+        renderKktp();
+      }
+
+      document.getElementById("rencanaRemedial").value = asesmen.remedial || "";
+      document.getElementById("rencanaPengayaan").value = asesmen.pengayaan || "";
+    }
+
+    // =========================================================
+    // KOMPONEN FORMULIR & EKSPOR DOCX (FASE 1)
+    // =========================================================
+    function renderDimensiInputs() {
+      const container = document.getElementById("dimensiContainer");
+      container.innerHTML = DIMENSI_LIST.map(dim => `
+        <div class="border border-slate-200 rounded-lg p-3 bg-slate-50/60">
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" id="chk_${dim.id}" class="rounded text-indigo-600 focus:ring-indigo-500 h-4 w-4" onchange="toggleDimensiDesc('${dim.id}')" />
+            <span class="text-xs font-bold text-slate-800">${dim.name}</span>
+          </label>
+          <input type="text" id="desc_${dim.id}" placeholder="Deskripsi ketercapaian dimensi ini..." class="mt-2 w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs hidden" />
+        </div>
+      `).join("");
+    }
+
+    function toggleDimensiDesc(id) {
+      const chk = document.getElementById(`chk_${id}`);
+      const desc = document.getElementById(`desc_${id}`);
+      if (chk.checked) {
+        desc.classList.remove("hidden");
+      } else {
+        desc.classList.add("hidden");
+      }
+    }
+
+    function renderPertemuan() {
+      const container = document.getElementById("pertemuanContainer");
+      container.innerHTML = pertemuanData.map((p, idx) => `
+        <div class="border border-slate-300 rounded-xl p-4 sm:p-5 bg-slate-50/40 relative">
+          <div class="flex items-center justify-between border-b border-slate-200 pb-2.5 mb-4">
+            <span class="text-sm font-bold text-indigo-700">Pertemuan ke-${idx + 1}</span>
+            ${pertemuanData.length > 1 ? `
+              <button type="button" onclick="removePertemuan(${idx})" class="px-2.5 py-1 text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 rounded hover:bg-rose-100">
+                Hapus
+              </button>
+            ` : ""}
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Subtopik / Fokus Pertemuan</label>
+              <input type="text" value="${escapeHtml(p.subtopik)}" oninput="pertemuanData[${idx}].subtopik = this.value" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs sm:text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Alokasi Waktu (JP / Menit)</label>
+              <input type="text" value="${escapeHtml(p.alokasi)}" oninput="pertemuanData[${idx}].alokasi = this.value" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs sm:text-sm" />
+            </div>
+          </div>
+
+          <!-- Tahap 1: Awal / Memahami -->
+          <div class="bg-white border border-slate-200 rounded-lg p-3.5 mb-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <span class="text-xs font-bold text-slate-800">1. Kegiatan Awal &amp; Pengalaman Belajar: MEMAHAMI (Pengetahuan Esensial, Aplikatif &amp; Nilai)</span>
+              <div class="flex items-center gap-3 text-xs">
+                <label class="flex items-center gap-1"><input type="checkbox" ${p.prinsipMemahami.berkesadaran ? "checked" : ""} onchange="pertemuanData[${idx}].prinsipMemahami.berkesadaran = this.checked"> Berkesadaran</label>
+                <label class="flex items-center gap-1"><input type="checkbox" ${p.prinsipMemahami.bermakna ? "checked" : ""} onchange="pertemuanData[${idx}].prinsipMemahami.bermakna = this.checked"> Bermakna</label>
+                <label class="flex items-center gap-1"><input type="checkbox" ${p.prinsipMemahami.menggembirakan ? "checked" : ""} onchange="pertemuanData[${idx}].prinsipMemahami.menggembirakan = this.checked"> Menggembirakan</label>
+              </div>
+            </div>
+            <textarea rows="3" oninput="pertemuanData[${idx}].kegiatanMemahami = this.value" class="w-full rounded border border-slate-300 px-3 py-2 text-xs sm:text-sm" placeholder="Uraikan kegiatan apersepsi dan sintaks awal...">${escapeHtml(p.kegiatanMemahami)}</textarea>
+          </div>
+
+          <!-- Tahap 2: Inti / Mengaplikasi -->
+          <div class="bg-white border border-slate-200 rounded-lg p-3.5 mb-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <span class="text-xs font-bold text-slate-800">2. Kegiatan Inti &amp; Pengalaman Belajar: MENGAPLIKASI (Kontekstual / Pemecahan Masalah)</span>
+              <div class="flex items-center gap-3 text-xs">
+                <label class="flex items-center gap-1"><input type="checkbox" ${p.prinsipMengaplikasi.berkesadaran ? "checked" : ""} onchange="pertemuanData[${idx}].prinsipMengaplikasi.berkesadaran = this.checked"> Berkesadaran</label>
+                <label class="flex items-center gap-1"><input type="checkbox" ${p.prinsipMengaplikasi.bermakna ? "checked" : ""} onchange="pertemuanData[${idx}].prinsipMengaplikasi.bermakna = this.checked"> Bermakna</label>
+                <label class="flex items-center gap-1"><input type="checkbox" ${p.prinsipMengaplikasi.menggembirakan ? "checked" : ""} onchange="pertemuanData[${idx}].prinsipMengaplikasi.menggembirakan = this.checked"> Menggembirakan</label>
+              </div>
+            </div>
+            <textarea rows="4" oninput="pertemuanData[${idx}].kegiatanMengaplikasi = this.value" class="w-full rounded border border-slate-300 px-3 py-2 text-xs sm:text-sm" placeholder="Uraikan sintaks inti penyelidikan/aplikasi...">${escapeHtml(p.kegiatanMengaplikasi)}</textarea>
+          </div>
+
+          <!-- Tahap 3: Penutup / Merefleksi -->
+          <div class="bg-white border border-slate-200 rounded-lg p-3.5">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <span class="text-xs font-bold text-slate-800">3. Kegiatan Penutup &amp; Pengalaman Belajar: MEREFLEKSI (Evaluasi Diri &amp; Metakognisi)</span>
+              <div class="flex items-center gap-3 text-xs">
+                <label class="flex items-center gap-1"><input type="checkbox" ${p.prinsipMerefleksi.berkesadaran ? "checked" : ""} onchange="pertemuanData[${idx}].prinsipMerefleksi.berkesadaran = this.checked"> Berkesadaran</label>
+                <label class="flex items-center gap-1"><input type="checkbox" ${p.prinsipMerefleksi.bermakna ? "checked" : ""} onchange="pertemuanData[${idx}].prinsipMerefleksi.bermakna = this.checked"> Bermakna</label>
+                <label class="flex items-center gap-1"><input type="checkbox" ${p.prinsipMerefleksi.menggembirakan ? "checked" : ""} onchange="pertemuanData[${idx}].prinsipMerefleksi.menggembirakan = this.checked"> Menggembirakan</label>
+              </div>
+            </div>
+            <textarea rows="3" oninput="pertemuanData[${idx}].kegiatanMerefleksi = this.value" class="w-full rounded border border-slate-300 px-3 py-2 text-xs sm:text-sm" placeholder="Uraikan kesimpulan, refleksi metakognitif, dan tindak lanjut...">${escapeHtml(p.kegiatanMerefleksi)}</textarea>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function addPertemuan() {
+      pertemuanData.push({
+        subtopik: "",
+        alokasi: "3 JP (3 x 35 menit)",
+        prinsipMemahami: { berkesadaran: true, bermakna: true, menggembirakan: false },
+        kegiatanMemahami: "",
+        prinsipMengaplikasi: { berkesadaran: false, bermakna: true, menggembirakan: true },
+        kegiatanMengaplikasi: "",
+        prinsipMerefleksi: { berkesadaran: true, bermakna: true, menggembirakan: false },
+        kegiatanMerefleksi: ""
+      });
+      renderPertemuan();
+    }
+
+    function removePertemuan(idx) {
+      if (pertemuanData.length > 1) {
+        pertemuanData.splice(idx, 1);
+        renderPertemuan();
+      }
+    }
+
+    function renderKktp() {
+      const container = document.getElementById("kktpContainer");
+      container.innerHTML = kktpData.map((row, idx) => `
+        <div class="border border-slate-300 rounded-xl p-4 bg-slate-50/40">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold text-indigo-700">Kriteria / Indikator #${idx + 1}</span>
+            ${kktpData.length > 1 ? `
+              <button type="button" onclick="removeKktpRow(${idx})" class="px-2 py-0.5 text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 rounded hover:bg-rose-100">
+                Hapus
+              </button>
+            ` : ""}
+          </div>
+          <div class="mb-3">
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Aspek / Indikator Tujuan Pembelajaran</label>
+            <input type="text" value="${escapeHtml(row.aspek)}" oninput="kktpData[${idx}].aspek = this.value" class="w-full rounded border border-slate-300 bg-white px-3 py-1.5 text-xs sm:text-sm" />
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            <div>
+              <label class="block text-[11px] font-bold text-rose-700 mb-1">1. Perlu Bimbingan</label>
+              <textarea rows="3" oninput="kktpData[${idx}].lv1 = this.value" class="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs">${escapeHtml(row.lv1)}</textarea>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-amber-700 mb-1">2. Cukup</label>
+              <textarea rows="3" oninput="kktpData[${idx}].lv2 = this.value" class="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs">${escapeHtml(row.lv2)}</textarea>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-sky-700 mb-1">3. Baik</label>
+              <textarea rows="3" oninput="kktpData[${idx}].lv3 = this.value" class="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs">${escapeHtml(row.lv3)}</textarea>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-emerald-700 mb-1">4. Sangat Baik</label>
+              <textarea rows="3" oninput="kktpData[${idx}].lv4 = this.value" class="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs">${escapeHtml(row.lv4)}</textarea>
+            </div>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function addKktpRow() {
+      kktpData.push({ aspek: "", lv1: "", lv2: "", lv3: "", lv4: "" });
+      renderKktp();
+    }
+
+    function removeKktpRow(idx) {
+      if (kktpData.length > 1) {
+        kktpData.splice(idx, 1);
+        renderKktp();
+      }
+    }
+
+    function escapeHtml(str) {
+      if (!str) return "";
+      return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function fillDummyData() {
+      document.getElementById("satuanPendidikan").value = "SDN Rawamangun 05";
+      document.getElementById("mataPelajaran").value = "Ilmu Pengetahuan Alam dan Sosial (IPAS)";
+      document.getElementById("faseKelas").value = "Fase C / Kelas V / Semester 1";
+      document.getElementById("topikMateri").value = "Harmoni dalam Ekosistem (Rantai Makanan, Jaring-Jaring Makanan, dan Keseimbangan Ekosistem)";
+      document.getElementById("alokasiWaktu").value = "6 JP (2 Pertemuan x 3 JP @ 35 menit)";
+      document.getElementById("tahunAjaran").value = "2026/2027";
+      document.getElementById("namaPenyusun").value = "Mochammad Rafli Noer Haiqal, S.Pd";
+      document.getElementById("nipPenyusun").value = "199910082025211015";
+
+      document.getElementById("asesmenAwal").value = "Berdasarkan pemetaan diagnostik awal (kuis gambar makhluk hidup di taman sekolah dan tanya jawab lisan), 24 murid sudah mampu membedakan hewan herbivora, karnivora, dan omnivora; 6 murid masih tertukar antara peran pengurai (dekomposer) dan detritivor; serta 2 murid membutuhkan pendampingan visual terstruktur. Tindak lanjut: pembagian kelompok heterogen dengan kartu peran ekosistem berjenjang.";
+
+      const selectedDimensi = {
+        d1: "Mensyukuri keteraturan ciptaan Tuhan YME dalam menjaga keseimbangan jaring-jaring makanan di alam.",
+        d3: "Menganalisis dampak putusnya salah satu rantai makanan terhadap populasi makhluk hidup lain secara logis.",
+        d4: "Merancang diorama atau poster kampanye pelestarian ekosistem lingkungan sekolah secara orisinal.",
+        d5: "Bekerja sama dalam kelompok kecil untuk menyusun simulasi jaring-jaring makanan dan mempresentasikannya.",
+        d8: "Menyampaikan hasil analisis hubungan antarmakhluk hidup dengan bahasa yang runtut dan santun."
+      };
+
+      DIMENSI_LIST.forEach(dim => {
+        const chk = document.getElementById(`chk_${dim.id}`);
+        const desc = document.getElementById(`desc_${dim.id}`);
+        if (selectedDimensi[dim.id]) {
+          chk.checked = true;
+          desc.value = selectedDimensi[dim.id];
+          desc.classList.remove("hidden");
+        } else {
+          chk.checked = false;
+          desc.value = "";
+          desc.classList.add("hidden");
+        }
+      });
+
+      document.getElementById("capaianPembelajaran").value = "Pada akhir Fase C, peserta didik menyelidiki bagaimana hubungan saling ketergantungan antarkomponen biotik dan abiotik dapat memengaruhi kestabilan suatu ekosistem di lingkungan sekitarnya.";
+      document.getElementById("tujuanPembelajaran").value = "1. Melalui pengamatan ekosistem taman sekolah dan kartu peran, murid mampu menganalisis hubungan makan dan dimakan dalam rantai makanan serta jaring-jaring makanan dengan tepat.\n2. Melalui studi kasus gangguan lingkungan, murid mampu memprediksi dampak perubahan populasi makhluk hidup terhadap keseimbangan ekosistem serta merumuskan solusi pelestariannya secara kritis.";
+      document.getElementById("pemahamanBermakna").value = "Setiap makhluk hidup memiliki peran penting dalam menjaga keseimbangan ekosistem; punahnya atau meledaknya satu populasi akan memengaruhi kelangsungan hidup seluruh komponen di dalamnya, termasuk manusia.";
+      document.getElementById("pertanyaanPemantik").value = "1. Apa yang terjadi pada tanaman padi di sawah jika populasi ular berkurang drastis akibat perburuan?\n2. Mengapa cacing tanah dan jamur disebut sebagai pahlawan kebersihan dalam sebuah ekosistem?";
+
+      document.getElementById("praktikPedagogis").value = "Model: Discovery Learning; Pendekatan: Pembelajaran Mendalam (Deep Learning - Mindful, Meaningful, Joyful); Metode: Observasi lingkungan taman sekolah, simulasi benang jaring-jaring makanan, diskusi kelompok, dan presentasi.";
+      document.getElementById("kemitraanPembelajaran").value = "Kolaborasi antar murid lintas gaya belajar dalam kelompok kecil, keterlibatan petugas kebersihan/penjaga kebun SDN Rawamangun 05 sebagai narasumber kondisi tanaman sekolah, serta orang tua untuk mengamati ekosistem halaman rumah.";
+      document.getElementById("lingkunganPembelajaran").value = "Ruang fisik kelas VB yang ditata berkelompok, area taman edukasi dan kebun kompos SDN Rawamangun 05, serta budaya belajar yang aman, nyaman, inklusif, dan saling memuliakan pendapat teman.";
+      document.getElementById("pemanfaatanDigital").value = "Presentasi interaktif Canva, tayangan video dokumenter singkat ekosistem sawah dan hutan, serta kuis interaktif Wordwall dan Quizizz di layar kelas.";
+
+      pertemuanData = [
+        {
+          subtopik: "Rantai Makanan dan Jaring-Jaring Makanan di Sekitar Kita",
+          alokasi: "3 JP (3 x 35 menit)",
+          prinsipMemahami: { berkesadaran: true, bermakna: true, menggembirakan: true },
+          kegiatanMemahami: "1. Guru membuka kelas dengan salam, doa, dan latihan kesadaran penuh (mindful breathing 1 menit) sambil membayangkan suara alam.\n2. Sintaks Stimulation: Murid mengamati video singkat ekosistem sawah dan menjawab pertanyaan pemantik guru.\n3. Sintaks Problem Statement: Murid merumuskan pertanyaan masalah tentang bagaimana energi berpindah dari tumbuhan ke hewan pemangsa dan pengurai.",
+          prinsipMengaplikasi: { berkesadaran: false, bermakna: true, menggembirakan: true },
+          kegiatanMengaplikasi: "1. Sintaks Data Collection: Murid melakukan observasi langsung di taman sekolah SDN Rawamangun 05 untuk mencatat komponen biotik (tumbuhan, serangga, burung, jamur).\n2. Sintaks Data Processing: Dalam kelompok, murid menyusun bagan rantai makanan dan menghubungkannya menjadi jaring-jaring makanan menggunakan kartu peran dan benang wol.\n3. Sintaks Verification: Kelompok saling berkunjung (gallery walk) untuk memverifikasi ketepatan arah tanda panah aliran energi.",
+          prinsipMerefleksi: { berkesadaran: true, bermakna: true, menggembirakan: false },
+          kegiatanMerefleksi: "1. Sintaks Generalization: Murid bersama guru menyimpulkan konsep produsen, konsumen tingkat I-III, dan dekomposer.\n2. Refleksi Metakognitif: Murid mengisi jurnal refleksi singkat mengenai hal baru yang dipahami dan bagian yang masih membingungkan."
+        },
+        {
+          subtopik: "Ketidakseimbangan Ekosistem dan Aksi Nyata Pelestarian",
+          alokasi: "3 JP (3 x 35 menit)",
+          prinsipMemahami: { berkesadaran: true, bermakna: true, menggembirakan: false },
+          kegiatanMemahami: "1. Guru mengulas kembali konsep jaring-jaring makanan melalui permainan tebak peran cepat.\n2. Sintaks Stimulation & Problem Statement: Guru menyajikan studi kasus berita tentang ledakan hama tikus di lahan pertanian dan memandu murid mengidentifikasi akar masalah ekosistem.",
+          prinsipMengaplikasi: { berkesadaran: true, bermakna: true, menggembirakan: true },
+          kegiatanMengaplikasi: "1. Sintaks Data Collection & Data Processing: Murid melakukan simulasi 'Jaring-Jaring Kehidupan' dengan benang; saat satu peran dilepas (punah), murid merasakan getaran/kendurnya benang pada komponen lain.\n2. Murid merancang poster/infografis mini berisi analisis dampak gangguan ekosistem dan usulan solusi ramah lingkungan di sekolah.",
+          prinsipMerefleksi: { berkesadaran: true, bermakna: true, menggembirakan: true },
+          kegiatanMerefleksi: "1. Sintaks Verification & Generalization: Presentasi hasil karya kelompok dan penyimpulan pentingnya menjaga harmoni alam.\n2. Refleksi Diri: Murid menuliskan satu komitmen aksi nyata menjaga ekosistem sekolah (misal: merawat tanaman dan memilah sampah organik untuk kompos)."
+        }
+      ];
+      renderPertemuan();
+
+      document.getElementById("asesmenFormatif").value = "1. Assessment as Learning: Lembar refleksi diri murid di akhir setiap pertemuan dan penilaian antarteman saat gallery walk.\n2. Assessment for Learning: Observasi keaktifan diskusi kelompok menggunakan lembar ceklis kolaborasi serta penilaian hasil pengerjaan LKPD Rantai & Jaring-Jaring Makanan.";
+      document.getElementById("asesmenSumatif").value = "1. Assessment of Learning: Tes tertulis uraian berbasis studi kasus ekosistem (5 soal) dan penilaian produk poster solusi keseimbangan ekosistem.\n2. Kriteria Kelulusan TP: Murid dinyatakan mencapai Tujuan Pembelajaran apabila memperoleh minimal predikat 'Baik' (skor 3) pada seluruh aspek rubrik KKTP.";
+
+      kktpData = [
+        {
+          aspek: "Mengidentifikasi peran makhluk hidup (produsen, konsumen, dekomposer) dalam rantai makanan",
+          lv1: "Belum mampu membedakan peran produsen, konsumen, dan dekomposer secara tepat meski dengan bantuan.",
+          lv2: "Mampu menyebutkan produsen dan konsumen, namun masih keliru menentukan peran dekomposer.",
+          lv3: "Mampu mengidentifikasi seluruh peran makhluk hidup dalam rantai makanan dengan tepat dan runtut.",
+          lv4: "Mampu mengidentifikasi seluruh peran makhluk hidup secara tepat serta menjelaskan fungsi aliran energinya secara mendalam."
+        },
+        {
+          aspek: "Menganalisis hubungan antarratai makanan dalam jaring-jaring makanan",
+          lv1: "Belum mampu menghubungkan dua rantai makanan menjadi jaring-jaring makanan.",
+          lv2: "Mampu menghubungkan beberapa makhluk hidup namun arah panah aliran energi masih terbalik.",
+          lv3: "Mampu menyusun jaring-jaring makanan dengan arah panah aliran energi yang benar.",
+          lv4: "Mampu menyusun jaring-jaring makanan yang kompleks dan menjelaskan posisi organisme yang memiliki lebih dari satu peran."
+        },
+        {
+          aspek: "Memprediksi dampak gangguan populasi dan merumuskan solusi keseimbangan ekosistem",
+          lv1: "Belum mampu menjelaskan dampak yang terjadi jika salah satu populasi punah atau meledak.",
+          lv2: "Mampu menyebutkan satu dampak langsung secara sederhana namun belum memberikan solusi logis.",
+          lv3: "Mampu memprediksi dampak berantai pada ekosistem dan mengusulkan solusi pelestarian yang relevan.",
+          lv4: "Mampu menganalisis dampak ekologis secara menyeluruh dan merancang solusi konkret yang aplikatif di lingkungan sekitar."
+        }
+      ];
+      renderKktp();
+
+      document.getElementById("rencanaRemedial").value = "Murid yang belum mencapai kriteria 'Baik' diberikan pendampingan kelompok kecil menggunakan kartu bergambar rantai makanan sederhana (3-4 komponen) dan latihan terbimbing menyusun alur makan dan dimakan sebelum mengulang tes pada indikator yang belum tuntas.";
+      document.getElementById("rencanaPengayaan").value = "Murid yang telah mencapai predikat 'Sangat Baik' diberikan tantangan menganalisis ekosistem perairan (sungai/laut) yang tercemar limbah plastik dan membuat laporan singkat tentang fenomena biomagnifikasi.";
+
+      document.getElementById("namaKepsek").value = "Wahidah Purwaningsih, S.Pd";
+      document.getElementById("nipKepsek").value = "199006042014032003";
+      document.getElementById("tempatTanggal").value = "Jakarta, 14 Juli 2026";
+    }
+
+    function clearForm() {
+      const formInputs = document.querySelectorAll("main section:not(:first-child) input[type='text'], main section:not(:first-child) textarea");
+      formInputs.forEach(el => el.value = "");
+      DIMENSI_LIST.forEach(dim => {
+        document.getElementById(`chk_${dim.id}`).checked = false;
+        document.getElementById(`desc_${dim.id}`).classList.add("hidden");
+      });
+      pertemuanData = [{
+        subtopik: "",
+        alokasi: "",
+        prinsipMemahami: { berkesadaran: false, bermakna: false, menggembirakan: false },
+        kegiatanMemahami: "",
+        prinsipMengaplikasi: { berkesadaran: false, bermakna: false, menggembirakan: false },
+        kegiatanMengaplikasi: "",
+        prinsipMerefleksi: { berkesadaran: false, bermakna: false, menggembirakan: false },
+        kegiatanMerefleksi: ""
+      }];
+      renderPertemuan();
+      kktpData = [{ aspek: "", lv1: "", lv2: "", lv3: "", lv4: "" }];
+      renderKktp();
+    }
+
+    function cmToTwips(cm) {
+      return Math.round(cm * 566.929);
+    }
+
+    function formatPrinsipTags(prinsipObj) {
+      const active = [];
+      if (prinsipObj.berkesadaran) active.push("Berkesadaran (Mindful)");
+      if (prinsipObj.bermakna) active.push("Bermakna (Meaningful)");
+      if (prinsipObj.menggembirakan) active.push("Menggembirakan (Joyful)");
+      return active.length > 0 ? active.join(", ") : "-";
+    }
+
+    async function generateDocx() {
+      if (!window.docx) {
+        alert("Pustaka docx.js belum termuat. Pastikan koneksi internet aktif.");
+        return;
+      }
+
+      const {
+        Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell,
+        WidthType, AlignmentType, BorderStyle, ShadingType, VerticalAlign
+      } = window.docx;
+
+      const paperChoice = document.getElementById("paperSize").value;
+      const fontName = document.getElementById("fontFamily").value;
+      const basePt = parseInt(document.getElementById("fontSize").value, 10);
+      const halfPt = basePt * 2;
+
+      const pageWidth = paperChoice === "F4" ? cmToTwips(21.5) : cmToTwips(21.0);
+      const pageHeight = paperChoice === "F4" ? cmToTwips(33.0) : cmToTwips(29.7);
+
+      const marginTop = cmToTwips(2.5);
+      const marginBottom = cmToTwips(2.5);
+      const marginLeft = cmToTwips(3.0);
+      const marginRight = cmToTwips(2.5);
+
+      const val = (id) => document.getElementById(id).value.trim() || "-";
+
+      const satuanPendidikan = val("satuanPendidikan");
+      const mataPelajaran = val("mataPelajaran");
+      const faseKelas = val("faseKelas");
+      const topikMateri = val("topikMateri");
+      const alokasiWaktu = val("alokasiWaktu");
+      const tahunAjaran = val("tahunAjaran");
+      const namaPenyusun = val("namaPenyusun");
+      const nipPenyusun = val("nipPenyusun");
+
+      const asesmenAwal = document.getElementById("asesmenAwal").value.trim();
+      const capaianPembelajaran = val("capaianPembelajaran");
+      const tujuanPembelajaran = val("tujuanPembelajaran");
+      const pemahamanBermakna = val("pemahamanBermakna");
+      const pertanyaanPemantik = val("pertanyaanPemantik");
+
+      const praktikPedagogis = val("praktikPedagogis");
+      const kemitraanPembelajaran = val("kemitraanPembelajaran");
+      const lingkunganPembelajaran = val("lingkunganPembelajaran");
+      const pemanfaatanDigital = val("pemanfaatanDigital");
+
+      const asesmenFormatif = val("asesmenFormatif");
+      const asesmenSumatif = val("asesmenSumatif");
+      const rencanaRemedial = val("rencanaRemedial");
+      const rencanaPengayaan = val("rencanaPengayaan");
+
+      const namaKepsek = val("namaKepsek");
+      const nipKepsek = val("nipKepsek");
+      const tempatTanggal = val("tempatTanggal");
+
+      const createText = (text, opts = {}) => new TextRun({
+        text: text,
+        font: fontName,
+        size: opts.size || halfPt,
+        bold: opts.bold || false,
+        italics: opts.italics || false,
+        color: opts.color || "000000"
+      });
+
+      const createParagraphsFromMultiline = (text, opts = {}) => {
+        const lines = (text || "-").split(/\r?\n/);
+        return lines.map((line, i) => new Paragraph({
+          alignment: opts.alignment || AlignmentType.LEFT,
+          spacing: { line: 276, after: i === lines.length - 1 ? 80 : 40 },
+          children: [createText(line, opts)]
+        }));
+      };
+
+      const sectionHeading = (title) => new Paragraph({
+        spacing: { before: 240, after: 100, line: 276 },
+        children: [createText(title, { bold: true, size: halfPt + 2, color: "1E3A8A" })]
+      });
+
+      const subHeading = (title) => new Paragraph({
+        spacing: { before: 140, after: 60, line: 276 },
+        children: [createText(title, { bold: true, size: halfPt })]
+      });
+
+      const tableBorders = {
+        top: { style: BorderStyle.SINGLE, size: 6, color: "64748B" },
+        bottom: { style: BorderStyle.SINGLE, size: 6, color: "64748B" },
+        left: { style: BorderStyle.SINGLE, size: 6, color: "64748B" },
+        right: { style: BorderStyle.SINGLE, size: 6, color: "64748B" },
+        insideHorizontal: { style: BorderStyle.SINGLE, size: 4, color: "94A3B8" },
+        insideVertical: { style: BorderStyle.SINGLE, size: 4, color: "94A3B8" }
+      };
+
+      const cellMargins = { top: 100, bottom: 100, left: 140, right: 140 };
+
+      const makeCell = (contentOrParas, opts = {}) => {
+        const children = Array.isArray(contentOrParas)
+          ? contentOrParas
+          : createParagraphsFromMultiline(String(contentOrParas), {
+              bold: opts.bold,
+              italics: opts.italics,
+              alignment: opts.alignment
+            });
+
+        return new TableCell({
+          width: opts.width ? { size: opts.width, type: WidthType.PERCENTAGE } : undefined,
+          shading: opts.shading ? { fill: opts.shading, type: ShadingType.CLEAR, color: "auto" } : undefined,
+          verticalAlign: VerticalAlign.TOP,
+          margins: cellMargins,
+          children: children
+        });
+      };
+
+      const docChildren = [];
+
+      docChildren.push(
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: { after: 60, line: 276 },
+          children: [createText("MODUL AJAR PEMBELAJARAN MENDALAM", { bold: true, size: halfPt + 6 })]
+        }),
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: { after: 200, line: 276 },
+          children: [createText("KURIKULUM MERDEKA - KEMENDIKDASMEN 2025", { bold: true, size: halfPt + 2, color: "334155" })]
+        })
+      );
+
+      // 1. IDENTITAS MODUL
+      docChildren.push(sectionHeading("1. IDENTITAS MODUL"));
+
+      const identitasRows = [
+        ["Nama Satuan Pendidikan", satuanPendidikan],
+        ["Mata Pelajaran", mataPelajaran],
+        ["Fase / Kelas / Semester", faseKelas],
+        ["Topik / Materi Pokok", topikMateri],
+        ["Alokasi Waktu", alokasiWaktu],
+        ["Tahun Ajaran", tahunAjaran],
+        ["Nama Penyusun", `${namaPenyusun} (NIP. ${nipPenyusun})`]
+      ];
+
+      docChildren.push(new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        borders: tableBorders,
+        rows: identitasRows.map(([label, value]) => new TableRow({
+          children: [
+            makeCell(label, { width: 35, bold: true, shading: "EFF6FF" }),
+            makeCell(value, { width: 65 })
+          ]
+        }))
+      }));
+
+      // 2. A. IDENTIFIKASI
+      docChildren.push(sectionHeading("A. IDENTIFIKASI"));
+
+      if (asesmenAwal) {
+        docChildren.push(subHeading("1. Asesmen Awal / Kesiapan Murid"));
+        docChildren.push(...createParagraphsFromMultiline(asesmenAwal));
+      }
+
+      docChildren.push(subHeading(asesmenAwal ? "2. Dimensi Profil Lulusan" : "1. Dimensi Profil Lulusan"));
+
+      const chosenDimensi = DIMENSI_LIST.filter(d => document.getElementById(`chk_${d.id}`).checked);
+      if (chosenDimensi.length > 0) {
+        docChildren.push(new Table({
+          width: { size: 100, type: WidthType.PERCENTAGE },
+          borders: tableBorders,
+          rows: [
+            new TableRow({
+              tableHeader: true,
+              children: [
+                makeCell("No", { width: 8, bold: true, shading: "DBEAFE", alignment: AlignmentType.CENTER }),
+                makeCell("Dimensi Profil Lulusan", { width: 34, bold: true, shading: "DBEAFE" }),
+                makeCell("Deskripsi Ketercapaian pada Materi", { width: 58, bold: true, shading: "DBEAFE" })
+              ]
+            }),
+            ...chosenDimensi.map((d, idx) => {
+              const descVal = document.getElementById(`desc_${d.id}`).value.trim() || "-";
+              return new TableRow({
+                children: [
+                  makeCell(String(idx + 1), { width: 8, alignment: AlignmentType.CENTER }),
+                  makeCell(d.name, { width: 34, bold: true }),
+                  makeCell(descVal, { width: 58 })
+                ]
+              });
+            })
+          ]
+        }));
+      } else {
+        docChildren.push(...createParagraphsFromMultiline("- Tidak ada dimensi profil lulusan yang dipilih -"));
+      }
+
+      // 3. B. DESAIN PEMBELAJARAN
+      docChildren.push(sectionHeading("B. DESAIN PEMBELAJARAN"));
+
+      docChildren.push(subHeading("1. Capaian Pembelajaran (CP)"));
+      docChildren.push(...createParagraphsFromMultiline(capaianPembelajaran));
+
+      docChildren.push(subHeading("2. Tujuan Pembelajaran (TP)"));
+      docChildren.push(...createParagraphsFromMultiline(tujuanPembelajaran));
+
+      docChildren.push(subHeading("3. Pemahaman Bermakna"));
+      docChildren.push(...createParagraphsFromMultiline(pemahamanBermakna));
+
+      docChildren.push(subHeading("4. Pertanyaan Pemantik"));
+      docChildren.push(...createParagraphsFromMultiline(pertanyaanPemantik));
+
+      docChildren.push(subHeading("5. Kerangka Pembelajaran"));
+      docChildren.push(new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        borders: tableBorders,
+        rows: [
+          new TableRow({
+            tableHeader: true,
+            children: [
+              makeCell("Komponen Kerangka", { width: 30, bold: true, shading: "DBEAFE" }),
+              makeCell("Rancangan Implementasi di Kelas", { width: 70, bold: true, shading: "DBEAFE" })
+            ]
+          }),
+          new TableRow({
+            children: [
+              makeCell("Praktik Pedagogis", { width: 30, bold: true, shading: "F8FAFC" }),
+              makeCell(praktikPedagogis, { width: 70 })
+            ]
+          }),
+          new TableRow({
+            children: [
+              makeCell("Kemitraan Pembelajaran", { width: 30, bold: true, shading: "F8FAFC" }),
+              makeCell(kemitraanPembelajaran, { width: 70 })
+            ]
+          }),
+          new TableRow({
+            children: [
+              makeCell("Lingkungan Pembelajaran", { width: 30, bold: true, shading: "F8FAFC" }),
+              makeCell(lingkunganPembelajaran, { width: 70 })
+            ]
+          }),
+          new TableRow({
+            children: [
+              makeCell("Pemanfaatan Digital", { width: 30, bold: true, shading: "F8FAFC" }),
+              makeCell(pemanfaatanDigital, { width: 70 })
+            ]
+          })
+        ]
+      }));
+
+      // 4. C. PENGALAMAN BELAJAR
+      docChildren.push(sectionHeading("C. PENGALAMAN BELAJAR (LANGKAH-LANGKAH PEMBELAJARAN)"));
+
+      docChildren.push(subHeading("1. Rangkuman Alokasi Waktu per Pertemuan"));
+      docChildren.push(new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        borders: tableBorders,
+        rows: [
+          new TableRow({
+            tableHeader: true,
+            children: [
+              makeCell("Pertemuan", { width: 18, bold: true, shading: "DBEAFE", alignment: AlignmentType.CENTER }),
+              makeCell("Subtopik / Fokus Pembelajaran", { width: 57, bold: true, shading: "DBEAFE" }),
+              makeCell("Alokasi Waktu", { width: 25, bold: true, shading: "DBEAFE", alignment: AlignmentType.CENTER })
+            ]
+          }),
+          ...pertemuanData.map((p, idx) => new TableRow({
+            children: [
+              makeCell(`Pertemuan ${idx + 1}`, { width: 18, alignment: AlignmentType.CENTER, bold: true }),
+              makeCell(p.subtopik || "-", { width: 57 }),
+              makeCell(p.alokasi || "-", { width: 25, alignment: AlignmentType.CENTER })
+            ]
+          }))
+        ]
+      }));
+
+      docChildren.push(subHeading("2. Rincian Kegiatan Pembelajaran per Pertemuan"));
+
+      pertemuanData.forEach((p, idx) => {
+        docChildren.push(new Paragraph({
+          spacing: { before: 160, after: 60, line: 276 },
+          children: [createText(`Pertemuan ke-${idx + 1}: ${p.subtopik || "-"} (${p.alokasi || "-"})`, { bold: true, size: halfPt })]
+        }));
+
+        docChildren.push(new Table({
+          width: { size: 100, type: WidthType.PERCENTAGE },
+          borders: tableBorders,
+          rows: [
+            new TableRow({
+              tableHeader: true,
+              children: [
+                makeCell("Tahap & Pengalaman Belajar PM", { width: 28, bold: true, shading: "DBEAFE" }),
+                makeCell("Deskripsi Kegiatan & Sintaks Model", { width: 52, bold: true, shading: "DBEAFE" }),
+                makeCell("Prinsip PM", { width: 20, bold: true, shading: "DBEAFE" })
+              ]
+            }),
+            new TableRow({
+              children: [
+                makeCell("Kegiatan Awal\n(MEMAHAMI:\nPengetahuan Esensial, Aplikatif & Nilai)", { width: 28, bold: true, shading: "F8FAFC" }),
+                makeCell(p.kegiatanMemahami || "-", { width: 52 }),
+                makeCell(formatPrinsipTags(p.prinsipMemahami), { width: 20, italics: true })
+              ]
+            }),
+            new TableRow({
+              children: [
+                makeCell("Kegiatan Inti\n(MENGAPLIKASI:\nKontekstual & Pemecahan Masalah)", { width: 28, bold: true, shading: "F8FAFC" }),
+                makeCell(p.kegiatanMengaplikasi || "-", { width: 52 }),
+                makeCell(formatPrinsipTags(p.prinsipMengaplikasi), { width: 20, italics: true })
+              ]
+            }),
+            new TableRow({
+              children: [
+                makeCell("Kegiatan Penutup\n(MEREFLEKSI:\nEvaluasi Diri & Metakognisi)", { width: 28, bold: true, shading: "F8FAFC" }),
+                makeCell(p.kegiatanMerefleksi || "-", { width: 52 }),
+                makeCell(formatPrinsipTags(p.prinsipMerefleksi), { width: 20, italics: true })
+              ]
+            })
+          ]
+        }));
+      });
+
+      // 5. D. ASESMEN PEMBELAJARAN & TINDAK LANJUT
+      docChildren.push(sectionHeading("D. ASESMEN PEMBELAJARAN & TINDAK LANJUT"));
+
+      docChildren.push(subHeading("1. Asesmen Formatif (Assessment as Learning & for Learning)"));
+      docChildren.push(...createParagraphsFromMultiline(asesmenFormatif));
+
+      docChildren.push(subHeading("2. Asesmen Sumatif (Assessment of Learning) & Kriteria Kelulusan TP"));
+      docChildren.push(...createParagraphsFromMultiline(asesmenSumatif));
+
+      docChildren.push(subHeading("3. Rubrik Kriteria Ketercapaian Tujuan Pembelajaran (KKTP)"));
+      docChildren.push(new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        borders: tableBorders,
+        rows: [
+          new TableRow({
+            tableHeader: true,
+            children: [
+              makeCell("Kriteria / Indikator TP", { width: 24, bold: true, shading: "DBEAFE" }),
+              makeCell("Perlu Bimbingan (1)", { width: 19, bold: true, shading: "DBEAFE" }),
+              makeCell("Cukup (2)", { width: 19, bold: true, shading: "DBEAFE" }),
+              makeCell("Baik (3)", { width: 19, bold: true, shading: "DBEAFE" }),
+              makeCell("Sangat Baik (4)", { width: 19, bold: true, shading: "DBEAFE" })
+            ]
+          }),
+          ...kktpData.map(row => new TableRow({
+            children: [
+              makeCell(row.aspek || "-", { width: 24, bold: true, shading: "F8FAFC" }),
+              makeCell(row.lv1 || "-", { width: 19 }),
+              makeCell(row.lv2 || "-", { width: 19 }),
+              makeCell(row.lv3 || "-", { width: 19 }),
+              makeCell(row.lv4 || "-", { width: 19 })
+            ]
+          }))
+        ]
+      }));
+
+      docChildren.push(subHeading("4. Rencana Tindak Lanjut (Remedial dan Pengayaan)"));
+      docChildren.push(new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        borders: tableBorders,
+        rows: [
+          new TableRow({
+            tableHeader: true,
+            children: [
+              makeCell("Jenis Tindak Lanjut", { width: 28, bold: true, shading: "DBEAFE" }),
+              makeCell("Strategi Pelaksanaan", { width: 72, bold: true, shading: "DBEAFE" })
+            ]
+          }),
+          new TableRow({
+            children: [
+              makeCell("Remedial", { width: 28, bold: true, shading: "F8FAFC" }),
+              makeCell(rencanaRemedial, { width: 72 })
+            ]
+          }),
+          new TableRow({
+            children: [
+              makeCell("Pengayaan", { width: 28, bold: true, shading: "F8FAFC" }),
+              makeCell(rencanaPengayaan, { width: 72 })
+            ]
+          })
+        ]
+      }));
+
+      // 6. BAGIAN PENGESAHAN
+      const noBorders = {
+        top: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+        bottom: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+        left: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+        right: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+        insideHorizontal: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+        insideVertical: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" }
+      };
+
+      docChildren.push(new Paragraph({ spacing: { before: 320, after: 80 }, children: [] }));
+
+      docChildren.push(new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        borders: noBorders,
+        rows: [
+          new TableRow({
+            children: [
+              new TableCell({
+                width: { size: 50, type: WidthType.PERCENTAGE },
+                children: [
+                  new Paragraph({ spacing: { line: 276 }, children: [createText("Mengetahui,")] }),
+                  new Paragraph({ spacing: { line: 276, after: 720 }, children: [createText("Kepala Sekolah")] }),
+                  new Paragraph({ spacing: { line: 276 }, children: [createText(namaKepsek, { bold: true })] }),
+                  new Paragraph({ spacing: { line: 276 }, children: [createText(`NIP. ${nipKepsek}`)] })
+                ]
+              }),
+              new TableCell({
+                width: { size: 50, type: WidthType.PERCENTAGE },
+                children: [
+                  new Paragraph({ spacing: { line: 276 }, children: [createText(tempatTanggal)] }),
+                  new Paragraph({ spacing: { line: 276, after: 720 }, children: [createText("Guru Kelas / Penyusun")] }),
+                  new Paragraph({ spacing: { line: 276 }, children: [createText(namaPenyusun, { bold: true })] }),
+                  new Paragraph({ spacing: { line: 276 }, children: [createText(`NIP. ${nipPenyusun}`)] })
+                ]
+              })
+            ]
+          })
+        ]
+      }));
+
+      const doc = new Document({
+        sections: [{
+          properties: {
+            page: {
+              size: { width: pageWidth, height: pageHeight },
+              margin: { top: marginTop, bottom: marginBottom, left: marginLeft, right: marginRight }
+            }
+          },
+          children: docChildren
+        }]
+      });
+
+      const blob = await Packer.toBlob(doc);
+      const safeTopic = topikMateri.replace(/[^a-zA-Z0-9\s]/g, "").trim().replace(/\s+/g, "_").substring(0, 40) || "Modul_Ajar";
+      saveAs(blob, `Modul_Ajar_PM_${safeTopic}.docx`);
+    }
+
+    window.addEventListener("DOMContentLoaded", () => {
+      renderDimensiInputs();
+      fillDummyData();
+    });
+  </script>
+</body>
+</html>
