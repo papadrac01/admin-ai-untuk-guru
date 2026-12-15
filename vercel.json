@@ -3,6 +3,9 @@
   "functions": {
     "api/generate.js": {
       "maxDuration": 60
+    },
+    "api/revise-section.js": {
+      "maxDuration": 60
     }
   }
 }
