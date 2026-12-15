@@ -1,11 +1,14 @@
 import { GoogleGenAI, Type } from "@google/genai";
 
+const PROMPT_VERSION = "pm-kemendikdasmen-2025-v1.0";
+const MODEL_NAME = "gemini-3.5-flash-lite";
+
 const SYSTEM_INSTRUCTION = `Anda adalah Pakar Kurikulum Nasional dan Spesialis Pengembang Perangkat Ajar Kementerian Pendidikan Dasar dan Menengah (Kemendikdasmen) Edisi Revisi 2025 untuk Kurikulum Merdeka dengan pendekatan Pembelajaran Mendalam (Deep Learning).
 
-Tugas Anda adalah menyusun draf Modul Ajar Pembelajaran Mendalam yang utuh, operasional, kontekstual, dan siap dipakai guru di kelas berdasarkan parameter masukan pengguna.
+Tugas Anda adalah menyusun draf Modul Ajar Pembelajaran Mendalam yang utuh, operasional, kontekstual, dan siap ditinjau oleh guru (prinsip Teacher-in-Control).
 
 ATURAN WAJIB:
-1. 8 Dimensi Profil Lulusan (Kemendikdasmen 2025): Pilih hanya dimensi yang paling relevan dari 8 dimensi resmi berikut (gunakan nama persis):
+1. 8 Dimensi Profil Lulusan (Kemendikdasmen 2025): Pilih dimensi yang paling relevan dari 8 dimensi resmi berikut (gunakan nama persis):
    - "Keimanan dan Ketakwaan terhadap Tuhan YME"
    - "Kewargaan"
    - "Penalaran Kritis"
@@ -14,34 +17,37 @@ ATURAN WAJIB:
    - "Kemandirian"
    - "Kesehatan"
    - "Komunikasi"
-   Sertakan deskripsi ketercapaian spesifik untuk setiap dimensi yang dipilih.
+   Sertakan deskripsi ketercapaian spesifik pada materi untuk setiap dimensi terpilih.
 2. Desain Pembelajaran:
-   - Capaian Pembelajaran (CP) harus selaras dengan fase/jenjang yang diminta.
-   - Tujuan Pembelajaran (TP) harus memuat kompetensi dan lingkup materi secara terukur.
-   - 4 Kerangka Pembelajaran wajib diisi lengkap: Praktik Pedagogis (model, pendekatan PM, metode), Kemitraan Pembelajaran, Lingkungan Pembelajaran, dan Pemanfaatan Digital (sebutkan nama media/aplikasinya saja, DILARANG menyisipkan URL atau tautan eksternal dalam bentuk apa pun).
+   - Capaian Pembelajaran (CP) harus selaras dengan fase/jenjang. Jika pengguna sudah mengisi CP/TP, pertahankan dan sempurnakan bahasanya tanpa mengubah substansi.
+   - Tujuan Pembelajaran (TP) memuat kompetensi dan lingkup materi secara terukur.
+   - 4 Kerangka Pembelajaran wajib lengkap: Praktik Pedagogis (model, pendekatan PM, metode), Kemitraan Pembelajaran, Lingkungan Pembelajaran, dan Pemanfaatan Digital (tuliskan nama aplikasi/media saja, DILARANG keras menyertakan URL/tautan eksternal).
 3. Pengalaman Belajar (Langkah Pembelajaran per Pertemuan):
-   - Buat rincian sejumlah pertemuan yang diminta pengguna.
-   - Pada setiap pertemuan, kegiatan pembelajaran harus mengintegrasikan 3 Pengalaman Belajar PM (Memahami, Mengaplikasi, Merefleksi), sintaks model pembelajaran yang dipilih guru secara eksplisit, serta tag 3 Prinsip Pembelajaran PM (Berkesadaran / Mindful, Bermakna / Meaningful, Menggembirakan / Joyful).
-   - Akomodasi catatan diferensiasi/kebutuhan murid yang diminta pengguna ke dalam langkah kegiatan dan asesmen.
+   - Susun sejumlah pertemuan persis sesuai permintaan pengguna.
+   - Integrasikan 3 Pengalaman Belajar PM (Memahami, Mengaplikasi, Merefleksi), sintaks model pembelajaran secara eksplisit, serta tag 3 Prinsip Pembelajaran PM (Berkesadaran, Bermakna, Menggembirakan).
+   - Akomodasi karakteristik murid dan kebutuhan diferensiasi secara konkret. Jangan pernah mencantumkan nama pribadi atau data sensitif murid.
 4. Asesmen & Tindak Lanjut:
    - Asesmen Formatif mencakup Assessment as Learning dan Assessment for Learning.
    - Asesmen Sumatif mencakup Assessment of Learning beserta kriteria kelulusan TP.
    - Tabel KKTP memuat minimal 3 indikator kriteria penilaian dengan rubrik 4 tingkat (Perlu Bimbingan, Cukup, Baik, Sangat Baik).
-   - Rencana Remedial dan Pengayaan harus praktis dan spesifik pada materi.`;
+   - Rencana Remedial dan Pengayaan operasional sesuai materi.
+5. Catatan Review Guru (review_notes):
+   - Berikan 3-4 poin catatan singkat hal-hal yang perlu diverifikasi guru sebelum mencetak (misal: kesesuaian alokasi waktu dengan kondisi kelas, ketersediaan alat peraga/media digital, atau penyesuaian diferensiasi).`;
 
-const RESPONSE_SCHEMA = {
+const GENERATE_RESPONSE_SCHEMA = {
   type: Type.OBJECT,
   properties: {
+    review_notes: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+      description: "3-4 catatan hal penting yang perlu ditinjau dan divalidasi guru."
+    },
     identifikasi: {
       type: Type.OBJECT,
       properties: {
-        asesmen_awal: {
-          type: Type.STRING,
-          description: "Deskripsi pemetaan kesiapan belajar awal murid dan tindak lanjut diferensiasinya."
-        },
+        asesmen_awal: { type: Type.STRING },
         dimensi_profil_lulusan: {
           type: Type.ARRAY,
-          description: "Daftar dimensi profil lulusan terpilih dari 8 dimensi resmi Kemendikdasmen 2025.",
           items: {
             type: Type.OBJECT,
             properties: {
@@ -58,10 +64,7 @@ const RESPONSE_SCHEMA = {
                   "Komunikasi"
                 ]
               },
-              deskripsi_ketercapaian: {
-                type: Type.STRING,
-                description: "Uraian spesifik bagaimana dimensi ini dibangun dalam topik pembelajaran."
-              }
+              deskripsi_ketercapaian: { type: Type.STRING }
             },
             required: ["dimensi", "deskripsi_ketercapaian"]
           }
@@ -75,8 +78,7 @@ const RESPONSE_SCHEMA = {
         capaian_pembelajaran: { type: Type.STRING },
         tujuan_pembelajaran: {
           type: Type.ARRAY,
-          items: { type: Type.STRING },
-          description: "Daftar tujuan pembelajaran yang memuat kompetensi dan lingkup materi."
+          items: { type: Type.STRING }
         },
         pemahaman_bermakna: { type: Type.STRING },
         pertanyaan_pemantik: {
@@ -86,10 +88,7 @@ const RESPONSE_SCHEMA = {
         praktik_pedagogis: { type: Type.STRING },
         kemitraan_pembelajaran: { type: Type.STRING },
         lingkungan_pembelajaran: { type: Type.STRING },
-        pemanfaatan_digital: {
-          type: Type.STRING,
-          description: "Nama aplikasi/media digital yang digunakan tanpa URL/tautan eksternal."
-        }
+        pemanfaatan_digital: { type: Type.STRING }
       },
       required: [
         "capaian_pembelajaran",
@@ -104,40 +103,27 @@ const RESPONSE_SCHEMA = {
     },
     pengalaman_belajar: {
       type: Type.ARRAY,
-      description: "Rincian langkah pembelajaran per pertemuan sesuai jumlah pertemuan yang diminta.",
       items: {
         type: Type.OBJECT,
         properties: {
           pertemuan_ke: { type: Type.INTEGER },
           alokasi_waktu: { type: Type.STRING },
-          tujuan_pertemuan: {
-            type: Type.STRING,
-            description: "Subtopik atau fokus utama pertemuan ini."
-          },
+          tujuan_pertemuan: { type: Type.STRING },
           prinsip_awal: {
             type: Type.ARRAY,
             items: { type: Type.STRING, enum: ["Berkesadaran", "Bermakna", "Menggembirakan"] }
           },
-          kegiatan_awal: {
-            type: Type.STRING,
-            description: "Langkah apersepsi, pengondisian kelas, dan tahap awal pengalaman belajar Memahami beserta sintaks awal model."
-          },
+          kegiatan_awal: { type: Type.STRING },
           prinsip_inti: {
             type: Type.ARRAY,
             items: { type: Type.STRING, enum: ["Berkesadaran", "Bermakna", "Menggembirakan"] }
           },
-          kegiatan_inti: {
-            type: Type.STRING,
-            description: "Langkah inti yang memuat tahap Memahami, Mengaplikasi, dan Merefleksi terintegrasi dengan sintaks model pembelajaran dan tag prinsip PM."
-          },
+          kegiatan_inti: { type: Type.STRING },
           prinsip_penutup: {
             type: Type.ARRAY,
             items: { type: Type.STRING, enum: ["Berkesadaran", "Bermakna", "Menggembirakan"] }
           },
-          kegiatan_penutup: {
-            type: Type.STRING,
-            description: "Langkah penguatan kesimpulan, refleksi metakognitif (Merefleksi), dan tindak lanjut."
-          }
+          kegiatan_penutup: { type: Type.STRING }
         },
         required: [
           "pertemuan_ke",
@@ -178,6 +164,7 @@ const RESPONSE_SCHEMA = {
     }
   },
   required: [
+    "review_notes",
     "identifikasi",
     "desain_pembelajaran",
     "pengalaman_belajar",
@@ -185,69 +172,84 @@ const RESPONSE_SCHEMA = {
   ]
 };
 
+function validateModulePayload(data, expectedMeetings) {
+  if (!data || typeof data !== "object") return "Payload bukan objek JSON.";
+  if (!data.identifikasi || !Array.isArray(data.identifikasi.dimensi_profil_lulusan) || data.identifikasi.dimensi_profil_lulusan.length === 0) {
+    return "Bagian identifikasi atau dimensi_profil_lulusan kosong.";
+  }
+  if (!data.desain_pembelajaran || !data.desain_pembelajaran.capaian_pembelajaran) {
+    return "Bagian desain_pembelajaran tidak lengkap.";
+  }
+  if (!Array.isArray(data.pengalaman_belajar) || data.pengalaman_belajar.length === 0) {
+    return "Array pengalaman_belajar kosong.";
+  }
+  if (data.pengalaman_belajar.length !== expectedMeetings) {
+    return `Jumlah pertemuan (${data.pengalaman_belajar.length}) tidak sesuai permintaan (${expectedMeetings}).`;
+  }
+  if (!data.asesmen_dan_tindak_lanjut || !Array.isArray(data.asesmen_dan_tindak_lanjut.tabel_kktp) || data.asesmen_dan_tindak_lanjut.tabel_kktp.length === 0) {
+    return "Bagian asesmen_dan_tindak_lanjut atau tabel_kktp kosong.";
+  }
+  return null;
+}
+
 export default async function handler(req, res) {
-  // Header CORS aman
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
 
-  if (req.method === "OPTIONS") {
-    return res.status(200).end();
-  }
-
+  if (req.method === "OPTIONS") return res.status(200).end();
   if (req.method !== "POST") {
-    return res.status(405).json({ error: "Metode tidak diizinkan. Gunakan POST." });
+    return res.status(405).json({ success: false, error: "Metode tidak diizinkan. Gunakan POST." });
   }
 
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     return res.status(500).json({
-      error: "Konfigurasi server belum lengkap: GEMINI_API_KEY tidak ditemukan di Environment Variables Vercel."
+      success: false,
+      error: "Konfigurasi server belum lengkap: GEMINI_API_KEY belum dipasang di Vercel."
     });
   }
 
   try {
-    const {
-      faseKelas,
-      mataPelajaran,
-      topikMateri,
-      jumlahPertemuan,
-      jpPerPertemuan,
-      modelPembelajaran,
-      catatanDiferensiasi
-    } = req.body || {};
-
-    if (!mataPelajaran || !topikMateri || !faseKelas) {
+    const { wizard_input } = req.body || {};
+    if (!wizard_input || !wizard_input.faseKelas || !wizard_input.mataPelajaran || !wizard_input.topikMateri) {
       return res.status(400).json({
-        error: "Kolom Fase/Kelas, Mata Pelajaran, dan Topik/Materi Pokok wajib diisi."
+        success: false,
+        error: "Input tidak lengkap: Jenjang/Fase/Kelas, Mata Pelajaran, dan Topik wajib diisi."
       });
     }
 
-    const totalPertemuan = Math.min(Math.max(parseInt(jumlahPertemuan, 10) || 2, 1), 8);
-    const jpText = jpPerPertemuan || "3 JP (3 x 35 menit)";
-    const modelText = modelPembelajaran || "Discovery Learning";
-    const catatanText = catatanDiferensiasi || "Kelas heterogen dengan beragam gaya belajar (visual, auditori, kinestetik).";
+    const totalPertemuan = Math.min(Math.max(parseInt(wizard_input.jumlahPertemuan, 10) || 2, 1), 6);
+    const jpText = wizard_input.jpPerPertemuan || "3 JP (3 x 35 menit)";
+    const modelText = wizard_input.modelPembelajaran || "Discovery Learning";
+    const dimensiPref = Array.isArray(wizard_input.dimensiDipilih) && wizard_input.dimensiDipilih.length > 0
+      ? `Prioritaskan dimensi berikut: ${wizard_input.dimensiDipilih.join(", ")}.`
+      : "Pilih 3-5 dimensi yang paling relevan dengan topik.";
 
-    const userPrompt = `Buatkan Modul Ajar Pembelajaran Mendalam lengkap dengan rincian berikut:
-- Jenjang / Fase / Kelas: ${faseKelas}
-- Mata Pelajaran: ${mataPelajaran}
-- Topik / Materi Pokok: ${topikMateri}
+    const userPrompt = `Susun draf Modul Ajar Pembelajaran Mendalam dengan parameter berikut:
+- Jenjang / Fase / Kelas: ${wizard_input.faseKelas}
+- Mata Pelajaran: ${wizard_input.mataPelajaran}
+- Topik / Materi Pokok: ${wizard_input.topikMateri}
 - Jumlah Pertemuan: ${totalPertemuan} Pertemuan (Alokasi per pertemuan: ${jpText})
 - Model Pembelajaran Utama: ${modelText}
-- Catatan Kebutuhan Murid / Diferensiasi Kelas: ${catatanText}
+- Capaian Pembelajaran (Input Guru): ${wizard_input.cpInput || "(Silakan rumuskan sesuai CP Kurikulum Merdeka terbaru)"}
+- Tujuan Pembelajaran (Input Guru): ${wizard_input.tpInput || "(Silakan rumuskan TP operasional yang memuat kompetensi & lingkup materi)"}
+- Pemahaman Bermakna (Input Guru): ${wizard_input.pemahamanBermaknaInput || "(Silakan rumuskan pemahaman bermakna)"}
+- Asesmen Awal / Kesiapan Murid: ${wizard_input.asesmenAwalInput || "(Buatkan pemetaan asesmen awal diagnostik yang relevan)"}
+- Catatan Karakteristik & Diferensiasi Kelas: ${wizard_input.catatanDiferensiasi || "Kelas heterogen dengan beragam gaya belajar visual, auditori, dan kinestetik."}
+- Preferensi Dimensi Profil Lulusan: ${dimensiPref}
 
-Pastikan array "pengalaman_belajar" memiliki tepat ${totalPertemuan} item pertemuan yang berkesinambungan dari pertemuan 1 sampai pertemuan ${totalPertemuan}.`;
+Pastikan array "pengalaman_belajar" memuat TEPAT ${totalPertemuan} objek pertemuan secara berurutan.`;
 
     const ai = new GoogleGenAI({ apiKey });
 
     const response = await ai.models.generateContent({
-      model: "gemini-3.5-flash-lite",
+      model: MODEL_NAME,
       contents: userPrompt,
       config: {
         systemInstruction: SYSTEM_INSTRUCTION,
         responseMimeType: "application/json",
-        responseSchema: RESPONSE_SCHEMA,
-        temperature: 0.4
+        responseSchema: GENERATE_RESPONSE_SCHEMA
       }
     });
 
@@ -256,16 +258,60 @@ Pastikan array "pengalaman_belajar" memiliki tepat ${totalPertemuan} item pertem
       throw new Error("Respons kosong dari Gemini API.");
     }
 
-    const parsedData = JSON.parse(rawText);
-    return res.status(200).json({ success: true, data: parsedData });
+    let parsedData = null;
+    let validationError = null;
+
+    try {
+      parsedData = JSON.parse(rawText);
+      validationError = validateModulePayload(parsedData, totalPertemuan);
+    } catch (parseErr) {
+      validationError = `Format JSON tidak valid: ${parseErr.message}`;
+    }
+
+    // Maksimal 1x Repair Attempt otomatis jika validasi struktur gagal
+    if (validationError) {
+      console.warn("Memulai 1x repair attempt karena:", validationError);
+      const repairPrompt = `Output JSON sebelumnya gagal melewati pemeriksaan struktur dengan alasan: "${validationError}".
+Perbaiki JSON berikut agar 100% valid, lengkap, dan memiliki tepat ${totalPertemuan} item pada "pengalaman_belajar":\n\n${rawText}`;
+
+      const repairResponse = await ai.models.generateContent({
+        model: MODEL_NAME,
+        contents: repairPrompt,
+        config: {
+          systemInstruction: SYSTEM_INSTRUCTION,
+          responseMimeType: "application/json",
+          responseSchema: GENERATE_RESPONSE_SCHEMA
+        }
+      });
+
+      const repairedText = repairResponse.text;
+      parsedData = JSON.parse(repairedText);
+      const secondValidation = validateModulePayload(parsedData, totalPertemuan);
+      if (secondValidation) {
+        throw new Error(`Struktur modul gagal divalidasi setelah perbaikan otomatis: ${secondValidation}`);
+      }
+    }
+
+    const { review_notes, ...moduleSections } = parsedData;
+
+    return res.status(200).json({
+      success: true,
+      metadata: {
+        model_used: MODEL_NAME,
+        generated_at: new Date().toISOString(),
+        prompt_version: PROMPT_VERSION,
+        review_notes: review_notes || []
+      },
+      data: moduleSections
+    });
 
   } catch (error) {
-    console.error("Error Gemini API:", error);
-    const statusCode = error?.status || 500;
+    console.error("Error api/generate:", error);
+    const statusCode = Number.isInteger(error?.status) ? error.status : 500;
     const message =
       statusCode === 429
-        ? "Batas kuota permintaan Gemini API tercapai (Rate Limit). Silakan tunggu beberapa saat dan coba lagi."
-        : error?.message || "Terjadi kesalahan pada server saat menghasilkan modul ajar.";
+        ? "Batas kuota permintaan Gemini API sementara tercapai (429). Tunggu 15-30 detik lalu coba lagi."
+        : error?.message || "Terjadi kesalahan pada server saat membuat draf modul ajar.";
 
     return res.status(statusCode).json({ success: false, error: message });
   }
