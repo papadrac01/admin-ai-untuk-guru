@@ -1,6 +1,11 @@
 import { GoogleGenAI, Type } from "@google/genai";
 
-const MODEL_NAME = "gemini-3.5-flash-lite";
+const DEFAULT_REVISE_MODEL = "gemini-3.8-flash";
+const ALLOWED_MODELS = new Set([
+  "gemini-3.8-flash",
+  "gemini-3.5-flash-lite",
+  "gemini-4-hydrogen"
+]);
 
 const SECTION_SCHEMAS = {
   identitas: {
@@ -189,9 +194,9 @@ Tugas Anda adalah merevisi HANYA bagian (section) dokumen yang diberikan sesuai 
 
 ATURAN REVISI TERARAH:
 1. Pertahankan elemen yang sudah baik dari data saat ini; ubah dan tingkatkan hanya bagian yang diminta guru.
-2. Jaga konsistensi dengan ringkasan konteks modul (mata pelajaran, fase/kelas, topik).
+2. Jaga konsistensi penuh dengan ringkasan konteks modul (mata pelajaran, fase/kelas, topik, alokasi waktu).
 3. Tetap patuhi standar Pembelajaran Mendalam Kemendikdasmen 2025 (3 Pengalaman Belajar: Memahami-Mengaplikasi-Merefleksi, 3 Prinsip: Berkesadaran-Bermakna-Menggembirakan, 8 Dimensi Profil Lulusan, tanpa menyisipkan URL eksternal, dan tanpa nama pribadi murid).
-4. Tuliskan "revision_summary" dalam 1-2 kalimat bahasa Indonesia yang menjelaskan apa saja yang diperbarui.`;
+4. Tuliskan "revision_summary" dalam 1-2 kalimat bahasa Indonesia yang menjelaskan secara spesifik apa saja yang diperbarui.`;
 
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -216,7 +221,8 @@ export default async function handler(req, res) {
       section_key,
       current_section_data,
       user_instruction,
-      lesson_context_summary
+      lesson_context_summary,
+      ai_model
     } = req.body || {};
 
     if (!section_key || !SECTION_SCHEMAS[section_key]) {
@@ -233,6 +239,9 @@ export default async function handler(req, res) {
       });
     }
 
+    const requestedModel = (ai_model || "").trim();
+    const selectedModel = ALLOWED_MODELS.has(requestedModel) ? requestedModel : DEFAULT_REVISE_MODEL;
+
     const prompt = `KONTEKS MODUL AJAR:
 ${lesson_context_summary || "-"}
 
@@ -248,8 +257,9 @@ Silakan hasilkan data revisi yang sudah disempurnakan sesuai skema JSON yang dit
 
     const ai = new GoogleGenAI({ apiKey });
 
+    // Tanpa temperature, topP, atau topK sesuai spesifikasi Gemini 3.5+ / 3.8 / 4
     const response = await ai.models.generateContent({
-      model: MODEL_NAME,
+      model: selectedModel,
       contents: prompt,
       config: {
         systemInstruction: SYSTEM_INSTRUCTION,
@@ -260,13 +270,14 @@ Silakan hasilkan data revisi yang sudah disempurnakan sesuai skema JSON yang dit
 
     const rawText = response.text;
     if (!rawText) {
-      throw new Error("Respons kosong dari Gemini API saat merevisi section.");
+      throw new Error(`Respons kosong dari model ${selectedModel} saat merevisi section.`);
     }
 
     const parsed = JSON.parse(rawText);
 
     return res.status(200).json({
       success: true,
+      model_used: selectedModel,
       section_key,
       revision_summary: parsed.revision_summary || "Perubahan berhasil disusun.",
       revised_data: parsed.data
