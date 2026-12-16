@@ -1,11 +1,16 @@
 import { GoogleGenAI, Type } from "@google/genai";
 
-const PROMPT_VERSION = "pm-kemendikdasmen-2025-v1.0";
-const MODEL_NAME = "gemini-3.5-flash-lite";
+const PROMPT_VERSION = "pm-kemendikdasmen-2025-v1.1";
+const DEFAULT_MODEL = "gemini-3.8-flash";
+const ALLOWED_MODELS = new Set([
+  "gemini-3.8-flash",
+  "gemini-3.5-flash-lite",
+  "gemini-4-hydrogen"
+]);
 
 const SYSTEM_INSTRUCTION = `Anda adalah Pakar Kurikulum Nasional dan Spesialis Pengembang Perangkat Ajar Kementerian Pendidikan Dasar dan Menengah (Kemendikdasmen) Edisi Revisi 2025 untuk Kurikulum Merdeka dengan pendekatan Pembelajaran Mendalam (Deep Learning).
 
-Tugas Anda adalah menyusun draf Modul Ajar Pembelajaran Mendalam yang utuh, operasional, kontekstual, dan siap ditinjau oleh guru (prinsip Teacher-in-Control).
+Tugas Anda adalah menyusun draf Modul Ajar Pembelajaran Mendalam yang utuh, operasional, kontekstual, koheren antarbagian, dan siap ditinjau oleh guru (prinsip Teacher-in-Control).
 
 ATURAN WAJIB:
 1. 8 Dimensi Profil Lulusan (Kemendikdasmen 2025): Pilih dimensi yang paling relevan dari 8 dimensi resmi berikut (gunakan nama persis):
@@ -24,12 +29,12 @@ ATURAN WAJIB:
    - 4 Kerangka Pembelajaran wajib lengkap: Praktik Pedagogis (model, pendekatan PM, metode), Kemitraan Pembelajaran, Lingkungan Pembelajaran, dan Pemanfaatan Digital (tuliskan nama aplikasi/media saja, DILARANG keras menyertakan URL/tautan eksternal).
 3. Pengalaman Belajar (Langkah Pembelajaran per Pertemuan):
    - Susun sejumlah pertemuan persis sesuai permintaan pengguna.
-   - Integrasikan 3 Pengalaman Belajar PM (Memahami, Mengaplikasi, Merefleksi), sintaks model pembelajaran secara eksplisit, serta tag 3 Prinsip Pembelajaran PM (Berkesadaran, Bermakna, Menggembirakan).
+   - Integrasikan 3 Pengalaman Belajar PM (Memahami, Mengaplikasi, Merefleksi), sintaks model pembelajaran secara eksplisit dan berurutan, serta tag 3 Prinsip Pembelajaran PM (Berkesadaran, Bermakna, Menggembirakan).
    - Akomodasi karakteristik murid dan kebutuhan diferensiasi secara konkret. Jangan pernah mencantumkan nama pribadi atau data sensitif murid.
 4. Asesmen & Tindak Lanjut:
    - Asesmen Formatif mencakup Assessment as Learning dan Assessment for Learning.
    - Asesmen Sumatif mencakup Assessment of Learning beserta kriteria kelulusan TP.
-   - Tabel KKTP memuat minimal 3 indikator kriteria penilaian dengan rubrik 4 tingkat (Perlu Bimbingan, Cukup, Baik, Sangat Baik).
+   - Tabel KKTP memuat minimal 3 indikator kriteria penilaian yang selaras langsung dengan TP dengan rubrik 4 tingkat (Perlu Bimbingan, Cukup, Baik, Sangat Baik).
    - Rencana Remedial dan Pengayaan operasional sesuai materi.
 5. Catatan Review Guru (review_notes):
    - Berikan 3-4 poin catatan singkat hal-hal yang perlu diverifikasi guru sebelum mencetak (misal: kesesuaian alokasi waktu dengan kondisi kelas, ketersediaan alat peraga/media digital, atau penyesuaian diferensiasi).`;
@@ -219,6 +224,9 @@ export default async function handler(req, res) {
       });
     }
 
+    const requestedModel = (wizard_input.aiModel || "").trim();
+    const selectedModel = ALLOWED_MODELS.has(requestedModel) ? requestedModel : DEFAULT_MODEL;
+
     const totalPertemuan = Math.min(Math.max(parseInt(wizard_input.jumlahPertemuan, 10) || 2, 1), 6);
     const jpText = wizard_input.jpPerPertemuan || "3 JP (3 x 35 menit)";
     const modelText = wizard_input.modelPembelajaran || "Discovery Learning";
@@ -243,8 +251,9 @@ Pastikan array "pengalaman_belajar" memuat TEPAT ${totalPertemuan} objek pertemu
 
     const ai = new GoogleGenAI({ apiKey });
 
+    // Tanpa temperature, topP, atau topK sesuai spesifikasi Gemini 3.5+ / 3.8 / 4
     const response = await ai.models.generateContent({
-      model: MODEL_NAME,
+      model: selectedModel,
       contents: userPrompt,
       config: {
         systemInstruction: SYSTEM_INSTRUCTION,
@@ -255,7 +264,7 @@ Pastikan array "pengalaman_belajar" memuat TEPAT ${totalPertemuan} objek pertemu
 
     const rawText = response.text;
     if (!rawText) {
-      throw new Error("Respons kosong dari Gemini API.");
+      throw new Error(`Respons kosong dari model ${selectedModel}.`);
     }
 
     let parsedData = null;
@@ -275,7 +284,7 @@ Pastikan array "pengalaman_belajar" memuat TEPAT ${totalPertemuan} objek pertemu
 Perbaiki JSON berikut agar 100% valid, lengkap, dan memiliki tepat ${totalPertemuan} item pada "pengalaman_belajar":\n\n${rawText}`;
 
       const repairResponse = await ai.models.generateContent({
-        model: MODEL_NAME,
+        model: selectedModel,
         contents: repairPrompt,
         config: {
           systemInstruction: SYSTEM_INSTRUCTION,
@@ -297,7 +306,7 @@ Perbaiki JSON berikut agar 100% valid, lengkap, dan memiliki tepat ${totalPertem
     return res.status(200).json({
       success: true,
       metadata: {
-        model_used: MODEL_NAME,
+        model_used: selectedModel,
         generated_at: new Date().toISOString(),
         prompt_version: PROMPT_VERSION,
         review_notes: review_notes || []
