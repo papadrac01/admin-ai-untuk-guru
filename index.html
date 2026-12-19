@@ -20,10 +20,10 @@
         size: A4 portrait;
         margin: 14mm;
       }
-      body * {
-        visibility: hidden !important;
-      }
-      #modalPreview {
+      body:not(.printing-journal) * {
+      visibility: hidden !important;
+    }
+    body:not(.printing-journal) #modalPreview {
         position: static !important;
         display: block !important;
         background: #ffffff !important;
@@ -84,6 +84,9 @@
             <button type="button" data-module-tab="curriculum" onclick="switchTopModule('curriculum')" class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">
               📅 Kurikulum
             </button>
+            <button type="button" data-module-tab="journal" onclick="switchTopModule('journal')" class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">
+            📓 Jurnal
+          </button>
             <button type="button" data-module-tab="attendance" onclick="switchTopModule('attendance')" class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">
               📊 Rekap Absensi
             </button>
@@ -141,6 +144,9 @@
             <button type="button" data-module-tab="curriculum" onclick="switchTopModule('curriculum')" class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">
               📅 Kurikulum
             </button>
+            <button type="button" data-module-tab="journal" onclick="switchTopModule('journal')" class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">
+            📓 Jurnal
+          </button>
             <button type="button" data-module-tab="attendance" onclick="switchTopModule('attendance')" class="px-3 py-1.5 text-xs font-bold rounded-lg bg-white text-emerald-700 shadow-sm transition">
               📊 Rekap Absensi
             </button>
@@ -334,7 +340,10 @@
   <!-- VIEW 1C: MODUL PERENCANAAN KURIKULUM TERINTEGRASI (curriculum.js)   -->
   <!-- =================================================================== -->
   <div id="viewCurriculum" class="hidden min-h-screen flex-col bg-slate-100"></div>
-  
+  <!-- =================================================================== -->
+<!-- VIEW 1C-2: MODUL JURNAL HARIAN GURU (journal.js)                    -->
+<!-- =================================================================== -->
+<div id="viewJournal" class="hidden min-h-screen flex-col bg-slate-100"></div>
   <!-- =================================================================== -->
   <!-- VIEW 2: GUIDED PLANNING WIZARD (4 LANGKAH)                          -->
   <!-- =================================================================== -->
@@ -1165,6 +1174,7 @@
         const views = {
           dashboard: document.getElementById("viewDashboard"),
           curriculum: document.getElementById("viewCurriculum"),
+          journal: document.getElementById("viewJournal"),
           attendance: document.getElementById("viewAttendance"),
           wizard: document.getElementById("viewWizard"),
           editor: document.getElementById("viewEditor")
@@ -1194,6 +1204,12 @@
           if (window.EduPlanCurriculum && typeof window.EduPlanCurriculum.open === "function") {
             window.EduPlanCurriculum.open();
           }
+          } else if (viewName === "journal") {
+        closeProfileModal();
+        closePreviewModal();
+        if (window.EduPlanJournal && typeof window.EduPlanJournal.open === "function") {
+          window.EduPlanJournal.open();
+        }
         } else if (viewName === "dashboard") {
           renderDashboard();
         }
@@ -1205,6 +1221,8 @@
           showView("attendance");
         } else if (moduleKey === "curriculum") {
           showView("curriculum");
+          } else if (moduleKey === "journal") {
+        showView("journal");
         } else {
           showView("dashboard");
         }
@@ -1404,6 +1422,15 @@
         if (window.EduPlanCurriculum && typeof window.EduPlanCurriculum.syncClasses === "function") {
           window.EduPlanCurriculum.syncClasses();
         }
+        if (window.EduPlanJournal && typeof window.EduPlanJournal.syncClasses === "function") {
+        window.EduPlanJournal.syncClasses();
+      }
+        if (window.EduPlanJournal && typeof window.EduPlanJournal.syncClasses === "function") {
+        window.EduPlanJournal.syncClasses();
+      }
+        if (window.EduPlanJournal && typeof window.EduPlanJournal.syncClasses === "function") {
+        window.EduPlanJournal.syncClasses();
+      }
         showAppToast("Profil aktif diperbarui.", "success");
       }
       
@@ -3040,5 +3067,6 @@
  <!-- Path root sejajar index.html -->
   <script src="./attendance.js"></script>
   <script src="./curriculum.js"></script>
+  <script src="./journal.js"></script>
 </body>
 </html>
