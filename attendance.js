@@ -159,6 +159,10 @@ const ADAPTER_KEYS = {
       }
     }
     // Normalisasi beragam kemungkinan nama properti di Profil Guru
+    
+  if (!found && window.appState && Array.isArray(window.appState.profiles) && window.appState.profiles.length > 0) {
+  found = window.appState.profiles[0];
+}
     return {
       satuan_pendidikan: found?.satuan_pendidikan || found?.namaSekolah || found?.schoolName || "Satuan Pendidikan",
       nama_penyusun: found?.nama_penyusun || found?.namaGuru || found?.teacherName || "Wali Kelas",
@@ -187,7 +191,10 @@ const ADAPTER_KEYS = {
     };
 
     // Baca dari Profil Kelas aplikasi utama
-    for (const key of ADAPTER_KEYS.classes) {
+    for (const key of ADAPTER_KEYS.classes)
+if (window.appState && Array.isArray(window.appState.profiles)) {
+  window.appState.profiles.forEach(pushClass);
+}{
       const raw = readJSON(key, null);
       if (Array.isArray(raw)) raw.forEach(pushClass);
     }
