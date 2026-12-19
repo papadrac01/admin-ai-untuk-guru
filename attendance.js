@@ -16,11 +16,11 @@
     lastClassId: "eduplan_attendance_last_class"
   };
 
-  // Daftar kandidat key Profil Guru & Profil Kelas dari aplikasi utama Anda.
-  // Sesuaikan jika nama key localStorage di aplikasi utama berbeda.
-const ADAPTER_KEYS = {
-  profile: ["KEY_PROFIL_GURU_ANDA", "eduplan_profile"],
-  classes: ["KEY_PROFIL_KELAS_ANDA", "eduplan_classes"]
+  // Kandidat key Profil Guru & Profil Kelas di localStorage aplikasi utama.
+  // Akan diverifikasi ulang saat index.html asli dikirimkan.
+  const ADAPTER_KEYS = {
+    profile: ["eduplan_profile"],
+    classes: ["eduplan_classes"]
   };
 
   const MONTH_NAMES_ID = [
@@ -40,8 +40,9 @@ const ADAPTER_KEYS = {
     dailySearch: "",
     summaryChart: null,
     trendChart: null,
-    noteDebounceTimer: null,
-    toastTimer: null
+    noteDebounceTimers: {},
+    toastTimer: null,
+    eventsBound: false
   };
 
   // =========================================================================
@@ -151,18 +152,25 @@ const ADAPTER_KEYS = {
   // =========================================================================
   function getActiveTeacherProfile() {
     let found = null;
-    for (const key of ADAPTER_KEYS.profile) {
-      const data = readJSON(key, null);
-      if (data && typeof data === "object") {
-        found = Array.isArray(data) ? data[0] : data;
-        break;
+
+    // Prioritas 1: Baca profil aktif langsung dari window.appState (jika tersedia)
+    if (window.appState && Array.isArray(window.appState.profiles) && window.appState.profiles.length > 0) {
+      const activeId = window.appState.activeProfileId;
+      found = window.appState.profiles.find((p) => p && p.id === activeId) || window.appState.profiles[0];
+    }
+
+    // Prioritas 2: Baca dari kandidat key localStorage
+    if (!found) {
+      for (const key of ADAPTER_KEYS.profile) {
+        const data = readJSON(key, null);
+        if (data && typeof data === "object") {
+          found = Array.isArray(data) ? data[0] : data;
+          if (found) break;
+        }
       }
     }
+
     // Normalisasi beragam kemungkinan nama properti di Profil Guru
-    
-  if (!found && window.appState && Array.isArray(window.appState.profiles) && window.appState.profiles.length > 0) {
-  found = window.appState.profiles[0];
-}
     return {
       satuan_pendidikan: found?.satuan_pendidikan || found?.namaSekolah || found?.schoolName || "Satuan Pendidikan",
       nama_penyusun: found?.nama_penyusun || found?.namaGuru || found?.teacherName || "Wali Kelas",
@@ -177,10 +185,13 @@ const ADAPTER_KEYS = {
     const normalized = [];
     const seen = new Set();
 
-    const pushClass = (item) => {
+    const pushClass = (item, requireExplicitLabel = false) => {
       if (!item || typeof item !== "object") return;
       const id = String(item.id || item.class_id || "").trim();
-      const label = String(item.name || item.nama_kelas || item.fase_kelas || item.label || id).trim();
+      const explicitLabel = String(
+        item.name || item.nama_kelas || item.namaKelas || item.kelas || item.fase_kelas || item.label || ""
+      ).trim();
+      const label = explicitLabel || (requireExplicitLabel ? "" : id);
       if (!id || !label || seen.has(id)) return;
       seen.add(id);
       normalized.push({
@@ -190,18 +201,20 @@ const ADAPTER_KEYS = {
       });
     };
 
-    // Baca dari Profil Kelas aplikasi utama
-    for (const key of ADAPTER_KEYS.classes)
-if (window.appState && Array.isArray(window.appState.profiles)) {
-  window.appState.profiles.forEach(pushClass);
-}{
+    // Baca dari Profil Kelas aplikasi utama di localStorage
+    for (const key of ADAPTER_KEYS.classes) {
       const raw = readJSON(key, null);
-      if (Array.isArray(raw)) raw.forEach(pushClass);
+      if (Array.isArray(raw)) raw.forEach((item) => pushClass(item, false));
+    }
+
+    // Baca kelas dari window.appState.profiles (hanya jika memiliki label kelas eksplisit)
+    if (window.appState && Array.isArray(window.appState.profiles)) {
+      window.appState.profiles.forEach((item) => pushClass(item, true));
     }
 
     // Gabungkan dengan kelas tambahan yang dibuat langsung di modul absensi
     const localClasses = readJSON(STORAGE_KEYS.fallbackClasses, []);
-    if (Array.isArray(localClasses)) localClasses.forEach(pushClass);
+    if (Array.isArray(localClasses)) localClasses.forEach((item) => pushClass(item, false));
 
     // Jika belum ada kelas sama sekali, buat satu kelas default agar langsung siap pakai
     if (normalized.length === 0) {
@@ -463,8 +476,24 @@ if (window.appState && Array.isArray(window.appState.profiles)) {
           name = parts[1];
           if (parts[2]) gender = normalizeGender(parts[2]);
         } else {
-          name = parts[0];
+          // Tangani pola gabungan seperti "1. Budi Santoso\tL"
+          const leadNum = parts[0].match(/^(\d{1,3})\s*[.\-)\]]\s*(.+)$/);
+          if (leadNum) {
+            absenNo = parseInt(leadNum[1], 10);
+            name = leadNum[2].trim();
+          } else {
+            name = parts[0];
+          }
           if (parts[1]) gender = normalizeGender(parts[1]);
+          if (!gender && parts[2]) gender = normalizeGender(parts[2]);
+        }
+        // Cek gender dalam tanda kurung di akhir kolom nama jika kolom L/P tidak terdeteksi
+        if (!gender && name) {
+          const parenInCol = name.match(/\(\s*(L|P|Laki-laki|Perempuan|Lk|Pr)\s*\)\s*$/i);
+          if (parenInCol) {
+            gender = normalizeGender(parenInCol[1]);
+            name = name.slice(0, parenInCol.index).trim();
+          }
         }
       } else {
         // Pola 2: Daftar WhatsApp (mis. "1. Budi Santoso (L)" atau "2 - Siti Aminah - P")
@@ -479,7 +508,7 @@ if (window.appState && Array.isArray(window.appState.profiles)) {
           gender = normalizeGender(parenGender[1]);
           line = line.slice(0, parenGender.index).trim();
         } else {
-          // Cek gender setelah tanda strip/spasi di akhir: "Budi - L" atau "Budi L"
+          // Cek gender setelah tanda strip/spasi di akhir: "Budi - L"
           const trailGender = line.match(/\s[-–|]\s*(L|P|Laki-laki|Perempuan|Lk|Pr)\s*$/i);
           if (trailGender) {
             gender = normalizeGender(trailGender[1]);
@@ -619,11 +648,16 @@ if (window.appState && Array.isArray(window.appState.profiles)) {
 
   // --- TAB 2: RENDER ABSENSI HARIAN ---
   function updateDailyCountersUI(summary, savedAtLabel = null) {
-    document.getElementById("attCountH").textContent = String(summary.H);
-    document.getElementById("attCountS").textContent = String(summary.S);
-    document.getElementById("attCountI").textContent = String(summary.I);
-    document.getElementById("attCountA").textContent = String(summary.A);
-    document.getElementById("attCountPct").textContent = summary.percentageFormatted;
+    const elH = document.getElementById("attCountH");
+    const elS = document.getElementById("attCountS");
+    const elI = document.getElementById("attCountI");
+    const elA = document.getElementById("attCountA");
+    const elPct = document.getElementById("attCountPct");
+    if (elH) elH.textContent = String(summary.H);
+    if (elS) elS.textContent = String(summary.S);
+    if (elI) elI.textContent = String(summary.I);
+    if (elA) elA.textContent = String(summary.A);
+    if (elPct) elPct.textContent = summary.percentageFormatted;
 
     const badge = document.getElementById("attDailySaveBadge");
     if (!badge) return;
@@ -703,7 +737,7 @@ if (window.appState && Array.isArray(window.appState.profiles)) {
           `).join("");
 
         return `
-          <div class="border ${cardBorder} rounded-2xl p-3 sm:px-4 sm:py-3 shadow-xs transition" data-student-card="${escapeHtml(s.id)}">
+          <div class="border ${cardBorder} rounded-2xl p-3 sm:px-4 sm:py-3 shadow-sm transition" data-student-card="${escapeHtml(s.id)}">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div class="flex items-center gap-3 min-w-0">
                 <span class="w-8 h-8 shrink-0 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold flex items-center justify-center">
@@ -1016,6 +1050,11 @@ if (window.appState && Array.isArray(window.appState.profiles)) {
     }
 
     try {
+      // Pastikan tab rekap & grafik terlihat saat capture PNG agar tidak 0x0
+      if (state.activeTab !== "recap") {
+        switchTab("recap");
+      }
+
       // Render ulang grafik tanpa animasi agar PNG dijamin lengkap & tajam
       renderAttendanceCharts(stats, true);
       await new Promise((r) => setTimeout(r, 80));
@@ -1371,7 +1410,7 @@ if (window.appState && Array.isArray(window.appState.profiles)) {
 
       // Blok Tanda Tangan (Mengetahui Kepala Sekolah & Wali Kelas)
       const sigStart = legendRow + 2;
-      const rightSigStart = Math.max(colHIdx - 6, midNextCol ? midColIdx + 4 : 18);
+      const rightSigStart = Math.max(colHIdx - 6, midColIdx + 4);
       const rSigCol1 = colLetter(rightSigStart);
       const lastDayStr = `${daysInMonth} ${stats.monthName} ${stats.year}`;
 
@@ -1438,7 +1477,14 @@ if (window.appState && Array.isArray(window.appState.profiles)) {
       ws2.getRow(4).height = 22;
 
       const statRows = [
-        ["Total Murid Aktif", { formula: `COUNTA(${sheet1Ref}!B${firstDataRow}:B${lastDataRow})`, result: stats.studentRows.length }, "0"],
+        [
+          "Total Murid Aktif",
+          {
+            formula: `COUNTIFS(${sheet1Ref}!B${firstDataRow}:B${lastDataRow},"<>",${sheet1Ref}!B${firstDataRow}:B${lastDataRow},"<>* (Pindah)")`,
+            result: stats.totalStudentsActive
+          },
+          "0"
+        ],
         ["Murid Laki-laki (L)", { formula: `COUNTIF(${sheet1Ref}!C${firstDataRow}:C${lastDataRow},"L")`, result: stats.countL }, "0"],
         ["Murid Perempuan (P)", { formula: `COUNTIF(${sheet1Ref}!C${firstDataRow}:C${lastDataRow},"P")`, result: stats.countP }, "0"],
         ["Total Hari Efektif (Tercatat)", { formula: `COUNTIF(${sheet1Ref}!D${rowGrand}:${lastDayCol}${rowGrand},">0")`, result: stats.effectiveDays }, "0"],
@@ -1531,7 +1577,7 @@ if (window.appState && Array.isArray(window.appState.profiles)) {
       }
       applyBorderToRange(ws2, attHeaderRow, 1, attEndRow, 9);
 
-      // Sematkan gambar grafik dari Chart.js
+      // Sematkan gambar grafik dari Chart.js (jarak antar-grafik bebas tumpuk)
       const chartTitleRow = attEndRow + 2;
       ws2.mergeCells(`A${chartTitleRow}:I${chartTitleRow}`);
       ws2.getCell(`A${chartTitleRow}`).value = "C. VISUALISASI GRAFIK KEHADIRAN";
@@ -1540,19 +1586,19 @@ if (window.appState && Array.isArray(window.appState.profiles)) {
       ws2.getCell(`A${chartTitleRow}`).alignment = { horizontal: "left", vertical: "middle", indent: 1 };
       ws2.getRow(chartTitleRow).height = 22;
 
-      const imgRow0Based = chartTitleRow + 0.5; // Mulai tepat di bawah judul C
+      const imgRow0Based = chartTitleRow + 0.5;
       if (summaryPng) {
         const img1Id = workbook.addImage({ base64: summaryPng, extension: "png" });
         ws2.addImage(img1Id, {
           tl: { col: 0, row: imgRow0Based },
-          ext: { width: 470, height: 270 }
+          ext: { width: 430, height: 260 }
         });
       }
       if (trendPng) {
         const img2Id = workbook.addImage({ base64: trendPng, extension: "png" });
         ws2.addImage(img2Id, {
-          tl: { col: 4.3, row: imgRow0Based },
-          ext: { width: 520, height: 270 }
+          tl: { col: 5, row: imgRow0Based },
+          ext: { width: 430, height: 260 }
         });
       }
 
@@ -1608,6 +1654,9 @@ if (window.appState && Array.isArray(window.appState.profiles)) {
   }
 
   function bindEvents() {
+    if (state.eventsBound) return;
+    state.eventsBound = true;
+
     // Pergantian kelas aktif
     document.getElementById("attClassSelect")?.addEventListener("change", (e) => {
       state.activeClassId = e.target.value;
@@ -1826,20 +1875,27 @@ if (window.appState && Array.isArray(window.appState.profiles)) {
       updateDailyCountersUI(getAttendanceSummaryByDate(state.activeClassId, state.selectedDate), timeStr);
     });
 
+    // Debounce per murid + mengunci kelas & tanggal asal saat input dimulai
     document.getElementById("attDailyList")?.addEventListener("input", (e) => {
       const inp = e.target.closest('input[data-action="note-input"]');
       if (!inp) return;
       const id = inp.dataset.id;
       const note = inp.value;
+      const targetClassId = state.activeClassId;
+      const targetDate = state.selectedDate;
+      const timerKey = `${targetClassId}|${targetDate}|${id}`;
 
-      clearTimeout(state.noteDebounceTimer);
-      state.noteDebounceTimer = setTimeout(() => {
+      clearTimeout(state.noteDebounceTimers[timerKey]);
+      state.noteDebounceTimers[timerKey] = setTimeout(() => {
+        delete state.noteDebounceTimers[timerKey];
         const allAtt = getAllAttendance();
-        const dayMap = ensureDayMap(allAtt, state.activeClassId, state.selectedDate);
+        const dayMap = ensureDayMap(allAtt, targetClassId, targetDate);
         dayMap[id] = { status: dayMap[id]?.status || "H", note };
         saveAllAttendance(allAtt);
-        const timeStr = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
-        updateDailyCountersUI(getAttendanceSummaryByDate(state.activeClassId, state.selectedDate), timeStr);
+        if (state.activeClassId === targetClassId && state.selectedDate === targetDate) {
+          const timeStr = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+          updateDailyCountersUI(getAttendanceSummaryByDate(targetClassId, targetDate), timeStr);
+        }
       }, 280);
     });
 
@@ -1895,6 +1951,7 @@ if (window.appState && Array.isArray(window.appState.profiles)) {
   window.EduPlanAttendance = {
     open() {
       syncClassDropdown();
+      bindEvents();
       renderActiveTab();
     },
     syncClasses() {
