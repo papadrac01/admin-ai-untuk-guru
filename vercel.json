@@ -6,6 +6,9 @@
     },
     "api/revise-section.js": {
       "maxDuration": 60
+    },
+    "api/generate-curriculum.js": {
+      "maxDuration": 60
     }
   }
 }
