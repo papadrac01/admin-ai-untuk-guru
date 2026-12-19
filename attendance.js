@@ -18,9 +18,9 @@
 
   // Daftar kandidat key Profil Guru & Profil Kelas dari aplikasi utama Anda.
   // Sesuaikan jika nama key localStorage di aplikasi utama berbeda.
-  const ADAPTER_KEYS = {
-    profile: ["eduplan_profile", "eduplan_teacher_profile", "guru_profile", "teacherProfile"],
-    classes: ["eduplan_classes", "eduplan_class_profiles", "profil_kelas", "classes"]
+const ADAPTER_KEYS = {
+  profile: ["KEY_PROFIL_GURU_ANDA", "eduplan_profile"],
+  classes: ["KEY_PROFIL_KELAS_ANDA", "eduplan_classes"]
   };
 
   const MONTH_NAMES_ID = [
