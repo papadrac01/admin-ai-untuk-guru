@@ -278,7 +278,6 @@
   function getDefaultWeekCount(monthNum, tahunAjaran) {
     const startYear = parseStartYear(tahunAjaran);
     const year = monthNum >= 7 ? startYear : startYear + 1;
-    // Hitung jumlah hari Senin dalam bulan tersebut (hasil realistis 4 atau 5 minggu)
     const daysInMonth = new Date(year, monthNum, 0).getDate();
     let mondays = 0;
     for (let d = 1; d <= daysInMonth; d += 1) {
@@ -520,7 +519,6 @@
   // 6. HELPER GLOBAL UNTUK TAHAP 3 (JURNAL HARIAN GURU)
   // =========================================================================
   function getCurriculumPlanByWeek(classId, yearMonth, weekIndex) {
-    // Selalu baca ulang dari localStorage bila modul belum di-open di tab ini
     if (!uiState.initialized) {
       store = loadStore();
     }
@@ -687,7 +685,6 @@
       return;
     }
 
-    // Buka Wizard Modul Ajar lalu timpa field dari snapshot TP/ATP
     window.startNewWizard();
 
     setTimeout(() => {
@@ -747,7 +744,8 @@
     const subjects = getCurrentSubjects(classId);
     const activeSubj = getCurrentSubject(classId);
 
-    const hasAttendance = Boolean(document.getElementById("viewAttendance"));
+    const hasJournal = Boolean(document.getElementById("viewJournal")) || Boolean(window.EduPlanJournal);
+    const hasAttendance = Boolean(document.getElementById("viewAttendance")) || Boolean(window.EduPlanAttendance);
     const tabBtnClass = (key) =>
       uiState.activeTab === key
         ? "px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-indigo-600 text-white shadow-sm transition"
@@ -765,13 +763,17 @@
           </div>
 
           <div class="flex flex-wrap items-center gap-2.5">
-            <nav aria-label="Navigasi Utama Modul" class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
+            <nav aria-label="Navigasi Utama Modul" class="flex flex-wrap items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
               <button type="button" data-curr-nav="modul" class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">
                 📘 Modul Ajar
               </button>
               <button type="button" data-curr-nav="curriculum" class="px-3 py-1.5 text-xs font-bold rounded-lg bg-white text-violet-700 shadow-sm transition">
                 📅 Kurikulum
               </button>
+              ${hasJournal ? `
+              <button type="button" data-curr-nav="journal" class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">
+                📓 Jurnal
+              </button>` : ""}
               ${hasAttendance ? `
               <button type="button" data-curr-nav="attendance" class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">
                 📊 Rekap Absensi
@@ -831,7 +833,7 @@
         if (typeof window.switchTopModule === "function") {
           window.switchTopModule(target);
         } else if (typeof window.showView === "function") {
-          window.showView(target === "attendance" ? "attendance" : "dashboard");
+          window.showView(target === "modul" ? "dashboard" : target);
         }
       });
     });
@@ -1265,7 +1267,6 @@
       </section>
     `;
 
-    // Sinkronisasi input form generator ke store
     const bindInput = (id, key, isNum = false) => {
       const el = root.querySelector(`#${id}`);
       if (!el) return;
@@ -1621,7 +1622,7 @@
     } = window.docx;
 
     const FONT = "Calibri";
-    const W = 10106; // A4 portrait (11906) - 2 x margin 900
+    const W = 10106;
     const THIN = {
       top: { style: BorderStyle.SINGLE, size: 4, color: "94A3B8" },
       bottom: { style: BorderStyle.SINGLE, size: 4, color: "94A3B8" },
@@ -2052,7 +2053,6 @@
         showToast("Tidak ada minggu efektif pada Kalender Akademik semester ini.", "error");
         return;
       }
-      // Bersihkan dulu minggu pada semester ini
       tpList.forEach((tp) => {
         tp.promes = tp.promes && typeof tp.promes === "object" ? tp.promes : {};
         cols.forEach((c) => { delete tp.promes[c.key]; });
@@ -2114,7 +2114,6 @@
         if (Number.isFinite(val) && val > 0) tp.promes[colKey] = val;
         else delete tp.promes[colKey];
 
-        // Perbarui highlight sel, total baris & total kolom tanpa kehilangan fokus
         const td = el.closest("td");
         if (td) {
           td.classList.toggle("bg-indigo-50", val > 0);
@@ -2167,7 +2166,7 @@
       pageSetup: { orientation: "landscape", paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 }
     });
 
-    const fixedCols = 5; // No, Kode, Materi Pokok, JP, Terjadwal
+    const fixedCols = 5;
     const totalCols = fixedCols + cols.length;
 
     const colDefs = [
@@ -2187,7 +2186,6 @@
       right: { style: "thin", color: { argb: "FF64748B" } }
     };
 
-    // Kop Judul
     ws.mergeCells(1, 1, 1, totalCols);
     ws.getCell(1, 1).value = `PROGRAM SEMESTER (PROMES) — SEMESTER ${sem} (${sem === 1 ? "GANJIL" : "GENAP"})`;
     ws.getCell(1, 1).font = { name: "Calibri", size: 13, bold: true };
@@ -2198,7 +2196,6 @@
     ws.getCell(2, 1).font = { name: "Calibri", size: 10, bold: true, color: { argb: "FF334155" } };
     ws.getCell(2, 1).alignment = { horizontal: "center" };
 
-    // Header 2 baris (Bulan + Minggu)
     const rHdr1 = 4;
     const rHdr2 = 5;
     const fixedLabels = ["No", "Kode TP", "Materi Pokok / TP", "JP", "Isi"];
@@ -2244,7 +2241,6 @@
     ws.getRow(rHdr1).height = 20;
     ws.getRow(rHdr2).height = 18;
 
-    // Isi Baris TP
     let curRow = 6;
     tpList.forEach((tp, idx) => {
       const scheduled = getTpScheduledJp(tp, sem);
@@ -2279,7 +2275,6 @@
       curRow += 1;
     });
 
-    // Baris Total JP per Minggu
     ws.mergeCells(curRow, 1, curRow, 3);
     ws.getCell(curRow, 1).value = "TOTAL JP TERJADWAL PER MINGGU";
     ws.getCell(curRow, 1).font = { bold: true, size: 9 };
@@ -2313,7 +2308,6 @@
       }
     });
 
-    // Keterangan / Legenda
     curRow += 2;
     ws.mergeCells(curRow, 1, curRow, 3);
     ws.getCell(curRow, 1).value = "Keterangan Warna Blok:";
@@ -2333,7 +2327,6 @@
       curRow += 1;
     });
 
-    // Blok Tanda Tangan Kepala Sekolah + Guru
     const sigRow = curRow + 1;
     const rightStart = Math.max(8, totalCols - 8);
     const kota = profile.kota || "Jakarta";
