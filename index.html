@@ -9,9 +9,12 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
   <!-- CDN Rekap Absensi (Chart & Excel) -->
   <!-- Panggilan Modul Rekap Absensi -->
-  <script src="attendance.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/docx@8.5.0/build/index.umd.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+  <!-- CDN Rekap Absensi: Chart.js + ExcelJS (sesuai attendance.js) -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
-  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
     body { font-family: 'Inter', sans-serif; }
@@ -55,18 +58,9 @@
   <!-- =================================================================== -->
   <div id="viewDashboard" class="min-h-screen flex flex-col">
     <header class="bg-white border-b border-slate-200 sticky top-0 z-20">
-      <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <div class="flex items-center gap-2">
-            <span class="bg-indigo-600 text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full">v1.0 STUDIO</span>
-            <span class="text-xs font-medium text-slate-500">Kurikulum Merdeka &bull; Pembelajaran Mendalam 2025</span>
-          </div>
-          <h1 class="text-xl font-bold text-slate-900 mt-0.5">Modul Ajar Pembelajaran Mendalam</h1>
-        </div>
-        <div class="flex flex-wrap items-center gap-2.5">
-          <!-- Menu Navigasi Antar-Modul -->
+      <div class="flex flex-wrap items-center gap-2.5">
           <nav aria-label="Navigasi Utama" class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
-            <button type="button" data-module-tab="modul" onclick="switchTopModule('modul')" class="px-3 py-1.5 text-xs font-bold rounded-lg bg-white text-indigo-700 shadow-xs transition">
+            <button type="button" data-module-tab="modul" onclick="switchTopModule('modul')" class="px-3 py-1.5 text-xs font-bold rounded-lg bg-white text-indigo-700 shadow-sm transition">
               📘 Modul Ajar
             </button>
             <button type="button" data-module-tab="attendance" onclick="switchTopModule('attendance')" class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">
@@ -75,13 +69,12 @@
           </nav>
           <button type="button" onclick="openProfileModal()" class="px-3.5 py-2 text-xs sm:text-sm font-semibold bg-white text-slate-700 border border-slate-300 rounded-xl hover:bg-slate-50 transition flex items-center gap-1.5">
             <span>👤 Profil Guru &amp; Kelas</span>
-            <span id="profileCountBadge" class="bg-slate-200 text-slate-700 text-xs px-1.5 py-0.2 rounded-full">1</span>
+            <span id="profileCountBadge" class="bg-slate-200 text-slate-700 text-xs px-1.5 py-0.5 rounded-full">1</span>
           </button>
           <button type="button" onclick="startNewWizard()" class="px-4 py-2 text-xs sm:text-sm font-bold bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 shadow-sm transition flex items-center gap-1.5">
             <span>+ Buat Modul Ajar Baru</span>
           </button>
         </div>
-      </div>
     </header>
 
     <main class="max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 flex-1">
@@ -110,22 +103,25 @@
   <!-- =================================================================== -->
   <!-- VIEW 1B: KONTAINER UTAMA MODUL REKAP ABSENSI (attendance.js)        -->
   <!-- =================================================================== -->
-  <div id="viewAttendance" class="hidden min-h-screen flex-col">
+  <!-- =================================================================== -->
+  <!-- VIEW 1B: MODUL DATA MURID, ABSENSI HARIAN, GRAFIK & EXCEL           -->
+  <!-- =================================================================== -->
+  <div id="viewAttendance" class="hidden min-h-screen flex-col bg-slate-100">
     <header class="bg-white border-b border-slate-200 sticky top-0 z-20">
       <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <div class="flex items-center gap-2">
             <span class="bg-emerald-600 text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full">ABSENSI</span>
-            <span class="text-xs font-medium text-slate-500">Rekap Kehadiran, Grafik &amp; Ekspor Excel</span>
+            <span class="text-xs font-medium text-slate-500">100% Lokal di Browser &bull; Tidak Mengirim Data Murid ke AI</span>
           </div>
-          <h1 class="text-xl font-bold text-slate-900 mt-0.5">Rekap Absensi Kelas</h1>
+          <h1 class="text-xl font-bold text-slate-900 mt-0.5">Data Murid &amp; Rekap Absensi</h1>
         </div>
         <div class="flex flex-wrap items-center gap-2.5">
           <nav aria-label="Navigasi Modul Absensi" class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
             <button type="button" data-module-tab="modul" onclick="switchTopModule('modul')" class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">
               📘 Modul Ajar
             </button>
-            <button type="button" data-module-tab="attendance" onclick="switchTopModule('attendance')" class="px-3 py-1.5 text-xs font-bold rounded-lg bg-white text-emerald-700 shadow-xs transition">
+            <button type="button" data-module-tab="attendance" onclick="switchTopModule('attendance')" class="px-3 py-1.5 text-xs font-bold rounded-lg bg-white text-emerald-700 shadow-sm transition">
               📊 Rekap Absensi
             </button>
           </nav>
@@ -136,35 +132,230 @@
       </div>
     </header>
 
-    <main class="max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 flex-1">
-      <div id="attendanceAppRoot" class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-6">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
-          <div>
-            <h2 class="text-base font-bold text-slate-900">Workspace Rekap Absensi</h2>
-            <p class="text-xs text-slate-500">Kontainer ini dihidupkan oleh <code class="bg-slate-100 px-1.5 py-0.5 rounded">js/attendance.js</code>.</p>
+    <main class="max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 flex-1 space-y-5">
+      <!-- Bar Pilih Kelas & Navigasi 3 Tab -->
+      <section class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <label for="attClassSelect" class="text-xs font-bold text-slate-600">Kelas Aktif:</label>
+          <select id="attClassSelect" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+          <button type="button" id="attAddClassBtn" class="px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition">
+            + Tambah Kelas
+          </button>
+        </div>
+        <div role="tablist" aria-label="Tab Rekap Absensi" class="flex flex-wrap items-center gap-2">
+          <button type="button" role="tab" data-att-tab="roster" aria-selected="false" class="att-tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">
+            1. Data Induk Murid
+          </button>
+          <button type="button" role="tab" data-att-tab="daily" aria-selected="true" class="att-tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-600 text-white shadow-sm transition">
+            2. Absensi Harian
+          </button>
+          <button type="button" role="tab" data-att-tab="recap" aria-selected="false" class="att-tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">
+            3. Rekap Bulanan &amp; Grafik
+          </button>
+        </div>
+      </section>
+
+      <!-- TAB 1: DATA INDUK MURID -->
+      <section id="attPanelRoster" class="hidden space-y-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm sm:text-base font-bold text-slate-900">Impor Cepat Copy-Paste (Excel / WhatsApp)</h2>
+              <p class="text-xs text-slate-500">Tempel daftar nama satu per baris. Format didukung: <code class="bg-slate-100 px-1 rounded">1. Budi Santoso (L)</code> atau salinan kolom Excel (<code class="bg-slate-100 px-1 rounded">No | Nama | L/P</code>).</p>
+            </div>
+            <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-700 shrink-0 cursor-pointer">
+              <input type="checkbox" id="attBulkSkipDuplicates" checked class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+              Lewati nama duplikat
+            </label>
           </div>
-          <div id="attendanceToolbar" class="flex flex-wrap items-center gap-2"></div>
+          <textarea id="attBulkInput" rows="4" placeholder="1. Budi Santoso (L)&#10;2. Siti Aminah (P)&#10;3. Andi Pratama (L)" class="w-full rounded-xl border border-slate-300 p-3 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+          <div class="flex flex-wrap items-center justify-end gap-2">
+            <button type="button" id="attBulkClearBtn" class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition">
+              Bersihkan
+            </button>
+            <button type="button" id="attBulkImportBtn" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 shadow-sm transition">
+              Impor ke Daftar Murid
+            </button>
+          </div>
         </div>
 
-        <div id="attendanceSummaryCards" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
-
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          <section class="lg:col-span-7 space-y-3">
-            <div id="attendanceTableContainer" class="overflow-x-auto border border-slate-200 rounded-xl p-4 text-xs text-slate-500">
-              Menunggu inisialisasi <code class="bg-slate-100 px-1 py-0.5 rounded">js/attendance.js</code>...
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="text-sm sm:text-base font-bold text-slate-900">Daftar Induk Murid</h2>
+              <span id="attRosterStatsBadge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">0 Aktif (L: 0 | P: 0)</span>
             </div>
-          </section>
-          <aside class="lg:col-span-5 border border-slate-200 rounded-xl p-4 bg-slate-50/60">
-            <h3 class="text-xs font-bold text-slate-800 mb-3">Grafik Kehadiran</h3>
+            <div class="flex flex-wrap items-center gap-2">
+              <input type="text" id="attRosterSearch" placeholder="Cari nama atau no. absen..." class="rounded-xl border border-slate-300 px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              <button type="button" id="attRenumberBtn" class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition">
+                Urutkan Abjad
+              </button>
+              <button type="button" id="attOpenAddStudentBtn" class="px-3.5 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition">
+                + Tambah Murid Manual
+              </button>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs sm:text-sm border-collapse">
+              <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs">
+                <tr>
+                  <th class="px-3 py-2.5 text-center w-16">No</th>
+                  <th class="px-4 py-2.5">Nama Lengkap Murid</th>
+                  <th class="px-3 py-2.5 text-center w-20">L/P</th>
+                  <th class="px-3 py-2.5 text-center w-28">Status</th>
+                  <th class="px-4 py-2.5 text-right w-36">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="attRosterTbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: ABSENSI HARIAN -->
+      <section id="attPanelDaily" class="space-y-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div class="flex flex-wrap items-center gap-3">
+            <div>
+              <label for="attDailyDate" class="block text-[11px] font-bold text-slate-500 mb-1">Tanggal Absensi</label>
+              <input type="date" id="attDailyDate" class="rounded-xl border border-slate-300 px-3 py-1.5 text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div class="pt-4 sm:pt-3">
+              <div id="attDailyDayLabel" class="text-sm font-bold text-slate-900">-</div>
+              <span id="attDailySaveBadge" class="inline-flex items-center gap-1.5 mt-0.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">Belum disimpan (Default Hadir)</span>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <input type="text" id="attDailySearch" placeholder="Cari murid..." class="rounded-xl border border-slate-300 px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <button type="button" id="attMarkAllPresentBtn" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition">
+              Tandai Semua Hadir
+            </button>
+            <button type="button" id="attClearDayBtn" class="px-3 py-1.5 rounded-xl border border-rose-200 text-rose-700 bg-rose-50 text-xs font-semibold hover:bg-rose-100 transition">
+              Reset Hari Ini
+            </button>
+          </div>
+        </div>
+
+        <!-- Ringkasan Harian -->
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+          <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-3">
+            <div class="text-[11px] font-bold text-emerald-700">Hadir (H)</div>
+            <div id="attCountH" class="text-xl font-extrabold text-emerald-900">0</div>
+          </div>
+          <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3">
+            <div class="text-[11px] font-bold text-amber-700">Sakit (S)</div>
+            <div id="attCountS" class="text-xl font-extrabold text-amber-900">0</div>
+          </div>
+          <div class="bg-sky-50 border border-sky-200 rounded-2xl p-3">
+            <div class="text-[11px] font-bold text-sky-700">Izin (I)</div>
+            <div id="attCountI" class="text-xl font-extrabold text-sky-900">0</div>
+          </div>
+          <div class="bg-rose-50 border border-rose-200 rounded-2xl p-3">
+            <div class="text-[11px] font-bold text-rose-700">Alfa (A)</div>
+            <div id="attCountA" class="text-xl font-extrabold text-rose-900">0</div>
+          </div>
+          <div class="col-span-2 sm:col-span-1 bg-indigo-50 border border-indigo-200 rounded-2xl p-3">
+            <div class="text-[11px] font-bold text-indigo-700">% Hadir</div>
+            <div id="attCountPct" class="text-xl font-extrabold text-indigo-900">0,0%</div>
+          </div>
+        </div>
+
+        <div id="attDailyList" class="space-y-2.5"></div>
+      </section>
+
+      <!-- TAB 3: REKAP BULANAN & GRAFIK -->
+      <section id="attPanelRecap" class="hidden space-y-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col lg:flex-row lg:items-end justify-between gap-3">
+          <div class="flex flex-wrap items-end gap-3">
+            <div>
+              <label for="attRecapMonth" class="block text-[11px] font-bold text-slate-500 mb-1">Bulan</label>
+              <select id="attRecapMonth" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+            </div>
+            <div>
+              <label for="attRecapYear" class="block text-[11px] font-bold text-slate-500 mb-1">Tahun</label>
+              <input type="number" id="attRecapYear" min="2020" max="2040" class="w-24 rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div>
+              <label for="attHolidayDates" class="block text-[11px] font-bold text-slate-500 mb-1">Tanggal Libur Nasional (mis: 17, 25)</label>
+              <input type="text" id="attHolidayDates" placeholder="Contoh: 1, 17, 25" class="w-52 rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+          </div>
+          <button type="button" id="attExportExcelBtn" class="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs sm:text-sm font-bold hover:bg-emerald-700 shadow-sm transition shrink-0">
+            Unduh Rekap Excel (.xlsx)
+          </button>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
+            <h2 class="text-sm font-bold text-slate-900">Matriks Kehadiran Bulanan</h2>
+            <span class="text-[11px] text-slate-500">Klik angka tanggal untuk melompat ke Absensi Harian.</span>
+          </div>
+          <div id="attMatrixContainer" class="overflow-x-auto"></div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <h3 class="text-xs sm:text-sm font-bold text-slate-900 mb-3">Perbandingan Total Status Kehadiran</h3>
             <div class="relative h-64">
-              <canvas id="attendanceChartCanvas"></canvas>
+              <canvas id="attSummaryChart"></canvas>
             </div>
-          </aside>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <h3 class="text-xs sm:text-sm font-bold text-slate-900 mb-3">Tren % Kehadiran per Hari Efektif</h3>
+            <div class="relative h-64">
+              <canvas id="attTrendChart"></canvas>
+            </div>
+          </div>
         </div>
-      </div>
+      </section>
     </main>
   </div>
 
+  <!-- MODAL: TAMBAH / EDIT MURID -->
+  <div id="attStudentModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h3 id="attStudentModalTitle" class="text-sm sm:text-base font-bold text-slate-900">Tambah Murid Manual</h3>
+        <button type="button" id="attCloseModalBtn" class="text-slate-400 hover:text-slate-700 text-xl leading-none">&times;</button>
+      </div>
+      <form id="attStudentForm" class="p-5 space-y-3.5">
+        <input type="hidden" id="attFormStudentId" />
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="attFormAbsenNo" class="block text-xs font-bold text-slate-600 mb-1">No. Absen</label>
+            <input type="number" id="attFormAbsenNo" min="1" placeholder="Otomatis" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label for="attFormGender" class="block text-xs font-bold text-slate-600 mb-1">Jenis Kelamin</label>
+            <select id="attFormGender" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="">- Kosong -</option>
+              <option value="L">Laki-laki (L)</option>
+              <option value="P">Perempuan (P)</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label for="attFormName" class="block text-xs font-bold text-slate-600 mb-1">Nama Lengkap Murid</label>
+          <input type="text" id="attFormName" required placeholder="Contoh: Budi Santoso" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div>
+          <label for="attFormActive" class="block text-xs font-bold text-slate-600 mb-1">Status</label>
+          <select id="attFormActive" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <option value="true">Aktif</option>
+            <option value="false">Pindah / Nonaktif</option>
+          </select>
+        </div>
+        <div class="pt-2 flex items-center justify-end gap-2">
+          <button type="button" id="attCancelModalBtn" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100">Batal</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700">Simpan Murid</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFIKASI ABSENSI -->
+  <div id="attToast" class="hidden fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold shadow-lg"></div>
   <!-- =================================================================== -->
   <!-- VIEW 2: GUIDED PLANNING WIZARD (4 LANGKAH)                          -->
   <!-- =================================================================== -->
@@ -247,5 +438,54 @@
 
   <!-- Panggilan Modul Rekap Absensi (input manual ke js/attendance.js) -->
   <script src="js/attendance.js"></script>
+  <script>
+    function switchTopModule(moduleKey) {
+      const attendanceView = document.getElementById("viewAttendance");
+      const dashboardView = document.getElementById("viewDashboard");
+      const wizardView = document.getElementById("viewWizard");
+      const editorView = document.getElementById("viewEditor");
+
+      [dashboardView, wizardView, editorView].forEach((el) => {
+        if (el) el.classList.add("hidden");
+      });
+      if (attendanceView) {
+        attendanceView.classList.add("hidden");
+        attendanceView.classList.remove("flex");
+      }
+
+      if (moduleKey === "attendance") {
+        if (attendanceView) {
+          attendanceView.classList.remove("hidden");
+          attendanceView.classList.add("flex");
+        }
+        if (window.EduPlanAttendance && typeof window.EduPlanAttendance.open === "function") {
+          window.EduPlanAttendance.open();
+        }
+      } else {
+        if (typeof window.showView === "function") {
+          window.showView("dashboard");
+        } else if (dashboardView) {
+          dashboardView.classList.remove("hidden");
+        }
+      }
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      if (typeof window.showView === "function") {
+        const origShowView = window.showView;
+        window.showView = function (viewName) {
+          const attendanceView = document.getElementById("viewAttendance");
+          if (attendanceView) {
+            attendanceView.classList.add("hidden");
+            attendanceView.classList.remove("flex");
+          }
+          return origShowView(viewName);
+        };
+      }
+    });
+  </script>
+
+  <!-- Path root sejajar index.html -->
+  <script src="./attendance.js"></script>
 </body>
 </html>
