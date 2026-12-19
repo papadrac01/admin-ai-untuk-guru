@@ -177,12 +177,48 @@ const GENERATE_RESPONSE_SCHEMA = {
   ]
 };
 
+function parseRequestBody(req) {
+  if (!req?.body) return { body: {}, error: null };
+  if (typeof req.body === "string") {
+    try {
+      const parsed = JSON.parse(req.body);
+      return { body: parsed && typeof parsed === "object" ? parsed : {}, error: null };
+    } catch {
+      return { body: null, error: "Format body permintaan bukan JSON yang valid." };
+    }
+  }
+  if (typeof req.body === "object") {
+    return { body: req.body, error: null };
+  }
+  return { body: null, error: "Format body permintaan tidak didukung." };
+}
+
+function cleanJsonText(rawText) {
+  return String(rawText || "")
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+}
+
 function validateModulePayload(data, expectedMeetings) {
-  if (!data || typeof data !== "object") return "Payload bukan objek JSON.";
-  if (!data.identifikasi || !Array.isArray(data.identifikasi.dimensi_profil_lulusan) || data.identifikasi.dimensi_profil_lulusan.length === 0) {
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    return "Payload bukan objek JSON.";
+  }
+  if (
+    !data.identifikasi ||
+    !Array.isArray(data.identifikasi.dimensi_profil_lulusan) ||
+    data.identifikasi.dimensi_profil_lulusan.length === 0
+  ) {
     return "Bagian identifikasi atau dimensi_profil_lulusan kosong.";
   }
-  if (!data.desain_pembelajaran || !data.desain_pembelajaran.capaian_pembelajaran) {
+  if (
+    !data.desain_pembelajaran ||
+    !data.desain_pembelajaran.capaian_pembelajaran ||
+    !Array.isArray(data.desain_pembelajaran.tujuan_pembelajaran) ||
+    data.desain_pembelajaran.tujuan_pembelajaran.length === 0 ||
+    !Array.isArray(data.desain_pembelajaran.pertanyaan_pemantik)
+  ) {
     return "Bagian desain_pembelajaran tidak lengkap.";
   }
   if (!Array.isArray(data.pengalaman_belajar) || data.pengalaman_belajar.length === 0) {
@@ -191,10 +227,43 @@ function validateModulePayload(data, expectedMeetings) {
   if (data.pengalaman_belajar.length !== expectedMeetings) {
     return `Jumlah pertemuan (${data.pengalaman_belajar.length}) tidak sesuai permintaan (${expectedMeetings}).`;
   }
-  if (!data.asesmen_dan_tindak_lanjut || !Array.isArray(data.asesmen_dan_tindak_lanjut.tabel_kktp) || data.asesmen_dan_tindak_lanjut.tabel_kktp.length === 0) {
-    return "Bagian asesmen_dan_tindak_lanjut atau tabel_kktp kosong.";
+  if (
+    !data.asesmen_dan_tindak_lanjut ||
+    !Array.isArray(data.asesmen_dan_tindak_lanjut.tabel_kktp) ||
+    data.asesmen_dan_tindak_lanjut.tabel_kktp.length === 0 ||
+    typeof data.asesmen_dan_tindak_lanjut.remedial !== "string" ||
+    typeof data.asesmen_dan_tindak_lanjut.pengayaan !== "string"
+  ) {
+    return "Bagian asesmen_dan_tindak_lanjut atau tabel_kktp tidak lengkap.";
   }
   return null;
+}
+
+function getErrorInfo(error, selectedModel) {
+  const rawStatus = Number.isInteger(error?.status)
+    ? error.status
+    : Number.isInteger(error?.code)
+    ? error.code
+    : 500;
+  const statusCode = rawStatus >= 400 && rawStatus <= 599 ? rawStatus : 500;
+  const rawMsg = String(error?.message || "");
+
+  if (statusCode === 429 || /429|RESOURCE_EXHAUSTED|quota/i.test(rawMsg)) {
+    return {
+      statusCode: 429,
+      message: "Batas kuota permintaan Gemini API sementara tercapai (429). Tunggu 15-30 detik lalu coba lagi."
+    };
+  }
+  if (statusCode === 404 || /NOT_FOUND/i.test(rawMsg)) {
+    return {
+      statusCode: 404,
+      message: `Model AI "${selectedModel}" tidak tersedia atau tidak ditemukan (404). Pilih model lain lalu coba kembali.`
+    };
+  }
+  return {
+    statusCode,
+    message: rawMsg || "Terjadi kesalahan pada server saat membuat draf modul ajar."
+  };
 }
 
 export default async function handler(req, res) {
@@ -215,36 +284,51 @@ export default async function handler(req, res) {
     });
   }
 
+  let selectedModel = DEFAULT_MODEL;
+
   try {
-    const { wizard_input } = req.body || {};
-    if (!wizard_input || !wizard_input.faseKelas || !wizard_input.mataPelajaran || !wizard_input.topikMateri) {
+    const { body, error: bodyError } = parseRequestBody(req);
+    if (bodyError) {
+      return res.status(400).json({ success: false, error: bodyError });
+    }
+
+    const wizardInput = body?.wizard_input;
+    const faseKelas = typeof wizardInput?.faseKelas === "string" ? wizardInput.faseKelas.trim() : "";
+    const mataPelajaran = typeof wizardInput?.mataPelajaran === "string" ? wizardInput.mataPelajaran.trim() : "";
+    const topikMateri = typeof wizardInput?.topikMateri === "string" ? wizardInput.topikMateri.trim() : "";
+
+    if (!wizardInput || !faseKelas || !mataPelajaran || !topikMateri) {
       return res.status(400).json({
         success: false,
         error: "Input tidak lengkap: Jenjang/Fase/Kelas, Mata Pelajaran, dan Topik wajib diisi."
       });
     }
 
-    const requestedModel = (wizard_input.aiModel || "").trim();
-    const selectedModel = ALLOWED_MODELS.has(requestedModel) ? requestedModel : DEFAULT_MODEL;
+    const requestedModel = typeof wizardInput.aiModel === "string" ? wizardInput.aiModel.trim() : "";
+    selectedModel = ALLOWED_MODELS.has(requestedModel) ? requestedModel : DEFAULT_MODEL;
 
-    const totalPertemuan = Math.min(Math.max(parseInt(wizard_input.jumlahPertemuan, 10) || 2, 1), 6);
-    const jpText = wizard_input.jpPerPertemuan || "3 JP (3 x 35 menit)";
-    const modelText = wizard_input.modelPembelajaran || "Discovery Learning";
-    const dimensiPref = Array.isArray(wizard_input.dimensiDipilih) && wizard_input.dimensiDipilih.length > 0
-      ? `Prioritaskan dimensi berikut: ${wizard_input.dimensiDipilih.join(", ")}.`
+    const totalPertemuan = Math.min(Math.max(parseInt(wizardInput.jumlahPertemuan, 10) || 2, 1), 6);
+    const jpText = typeof wizardInput.jpPerPertemuan === "string" && wizardInput.jpPerPertemuan.trim()
+      ? wizardInput.jpPerPertemuan.trim()
+      : "3 JP (3 x 35 menit)";
+    const modelText = typeof wizardInput.modelPembelajaran === "string" && wizardInput.modelPembelajaran.trim()
+      ? wizardInput.modelPembelajaran.trim()
+      : "Discovery Learning";
+    const dimensiPref = Array.isArray(wizardInput.dimensiDipilih) && wizardInput.dimensiDipilih.length > 0
+      ? `Prioritaskan dimensi berikut: ${wizardInput.dimensiDipilih.join(", ")}.`
       : "Pilih 3-5 dimensi yang paling relevan dengan topik.";
 
     const userPrompt = `Susun draf Modul Ajar Pembelajaran Mendalam dengan parameter berikut:
-- Jenjang / Fase / Kelas: ${wizard_input.faseKelas}
-- Mata Pelajaran: ${wizard_input.mataPelajaran}
-- Topik / Materi Pokok: ${wizard_input.topikMateri}
+- Jenjang / Fase / Kelas: ${faseKelas}
+- Mata Pelajaran: ${mataPelajaran}
+- Topik / Materi Pokok: ${topikMateri}
 - Jumlah Pertemuan: ${totalPertemuan} Pertemuan (Alokasi per pertemuan: ${jpText})
 - Model Pembelajaran Utama: ${modelText}
-- Capaian Pembelajaran (Input Guru): ${wizard_input.cpInput || "(Silakan rumuskan sesuai CP Kurikulum Merdeka terbaru)"}
-- Tujuan Pembelajaran (Input Guru): ${wizard_input.tpInput || "(Silakan rumuskan TP operasional yang memuat kompetensi & lingkup materi)"}
-- Pemahaman Bermakna (Input Guru): ${wizard_input.pemahamanBermaknaInput || "(Silakan rumuskan pemahaman bermakna)"}
-- Asesmen Awal / Kesiapan Murid: ${wizard_input.asesmenAwalInput || "(Buatkan pemetaan asesmen awal diagnostik yang relevan)"}
-- Catatan Karakteristik & Diferensiasi Kelas: ${wizard_input.catatanDiferensiasi || "Kelas heterogen dengan beragam gaya belajar visual, auditori, dan kinestetik."}
+- Capaian Pembelajaran (Input Guru): ${wizardInput.cpInput || "(Silakan rumuskan sesuai CP Kurikulum Merdeka terbaru)"}
+- Tujuan Pembelajaran (Input Guru): ${wizardInput.tpInput || "(Silakan rumuskan TP operasional yang memuat kompetensi & lingkup materi)"}
+- Pemahaman Bermakna (Input Guru): ${wizardInput.pemahamanBermaknaInput || "(Silakan rumuskan pemahaman bermakna)"}
+- Asesmen Awal / Kesiapan Murid: ${wizardInput.asesmenAwalInput || "(Buatkan pemetaan asesmen awal diagnostik yang relevan)"}
+- Catatan Karakteristik & Diferensiasi Kelas: ${wizardInput.catatanDiferensiasi || "Kelas heterogen dengan beragam gaya belajar visual, auditori, dan kinestetik."}
 - Preferensi Dimensi Profil Lulusan: ${dimensiPref}
 
 Pastikan array "pengalaman_belajar" memuat TEPAT ${totalPertemuan} objek pertemuan secara berurutan.`;
@@ -263,7 +347,7 @@ Pastikan array "pengalaman_belajar" memuat TEPAT ${totalPertemuan} objek pertemu
     });
 
     const rawText = response.text;
-    if (!rawText) {
+    if (!rawText || !rawText.trim()) {
       throw new Error(`Respons kosong dari model ${selectedModel}.`);
     }
 
@@ -271,7 +355,7 @@ Pastikan array "pengalaman_belajar" memuat TEPAT ${totalPertemuan} objek pertemu
     let validationError = null;
 
     try {
-      parsedData = JSON.parse(rawText);
+      parsedData = JSON.parse(cleanJsonText(rawText));
       validationError = validateModulePayload(parsedData, totalPertemuan);
     } catch (parseErr) {
       validationError = `Format JSON tidak valid: ${parseErr.message}`;
@@ -294,7 +378,16 @@ Perbaiki JSON berikut agar 100% valid, lengkap, dan memiliki tepat ${totalPertem
       });
 
       const repairedText = repairResponse.text;
-      parsedData = JSON.parse(repairedText);
+      if (!repairedText || !repairedText.trim()) {
+        throw new Error(`Respons perbaikan kosong dari model ${selectedModel}.`);
+      }
+
+      try {
+        parsedData = JSON.parse(cleanJsonText(repairedText));
+      } catch (repairParseErr) {
+        throw new Error(`Format JSON perbaikan tidak valid: ${repairParseErr.message}`);
+      }
+
       const secondValidation = validateModulePayload(parsedData, totalPertemuan);
       if (secondValidation) {
         throw new Error(`Struktur modul gagal divalidasi setelah perbaikan otomatis: ${secondValidation}`);
@@ -302,6 +395,11 @@ Perbaiki JSON berikut agar 100% valid, lengkap, dan memiliki tepat ${totalPertem
     }
 
     const { review_notes, ...moduleSections } = parsedData;
+    if (Array.isArray(moduleSections.pengalaman_belajar)) {
+      moduleSections.pengalaman_belajar = [...moduleSections.pengalaman_belajar].sort(
+        (a, b) => (Number(a?.pertemuan_ke) || 0) - (Number(b?.pertemuan_ke) || 0)
+      );
+    }
 
     return res.status(200).json({
       success: true,
@@ -309,19 +407,13 @@ Perbaiki JSON berikut agar 100% valid, lengkap, dan memiliki tepat ${totalPertem
         model_used: selectedModel,
         generated_at: new Date().toISOString(),
         prompt_version: PROMPT_VERSION,
-        review_notes: review_notes || []
+        review_notes: Array.isArray(review_notes) ? review_notes : []
       },
       data: moduleSections
     });
-
   } catch (error) {
     console.error("Error api/generate:", error);
-    const statusCode = Number.isInteger(error?.status) ? error.status : 500;
-    const message =
-      statusCode === 429
-        ? "Batas kuota permintaan Gemini API sementara tercapai (429). Tunggu 15-30 detik lalu coba lagi."
-        : error?.message || "Terjadi kesalahan pada server saat membuat draf modul ajar.";
-
+    const { statusCode, message } = getErrorInfo(error, selectedModel);
     return res.status(statusCode).json({ success: false, error: message });
   }
 }
