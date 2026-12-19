@@ -81,6 +81,9 @@
             <button type="button" data-module-tab="modul" onclick="switchTopModule('modul')" class="px-3 py-1.5 text-xs font-bold rounded-lg bg-white text-indigo-700 shadow-sm transition">
               📘 Modul Ajar
             </button>
+            <button type="button" data-module-tab="curriculum" onclick="switchTopModule('curriculum')" class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">
+              📅 Kurikulum
+            </button>
             <button type="button" data-module-tab="attendance" onclick="switchTopModule('attendance')" class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">
               📊 Rekap Absensi
             </button>
@@ -134,6 +137,9 @@
           <nav aria-label="Navigasi Modul Absensi" class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
             <button type="button" data-module-tab="modul" onclick="switchTopModule('modul')" class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">
               📘 Modul Ajar
+            </button>
+            <button type="button" data-module-tab="curriculum" onclick="switchTopModule('curriculum')" class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">
+              📅 Kurikulum
             </button>
             <button type="button" data-module-tab="attendance" onclick="switchTopModule('attendance')" class="px-3 py-1.5 text-xs font-bold rounded-lg bg-white text-emerald-700 shadow-sm transition">
               📊 Rekap Absensi
@@ -324,6 +330,11 @@
     </main>
   </div>
 
+  <!-- =================================================================== -->
+  <!-- VIEW 1C: MODUL PERENCANAAN KURIKULUM TERINTEGRASI (curriculum.js)   -->
+  <!-- =================================================================== -->
+  <div id="viewCurriculum" class="hidden min-h-screen flex-col bg-slate-100"></div>
+  
   <!-- =================================================================== -->
   <!-- VIEW 2: GUIDED PLANNING WIZARD (4 LANGKAH)                          -->
   <!-- =================================================================== -->
@@ -1153,6 +1164,7 @@
       function showView(viewName) {
         const views = {
           dashboard: document.getElementById("viewDashboard"),
+          curriculum: document.getElementById("viewCurriculum"),
           attendance: document.getElementById("viewAttendance"),
           wizard: document.getElementById("viewWizard"),
           editor: document.getElementById("viewEditor")
@@ -1176,6 +1188,12 @@
           if (window.EduPlanAttendance && typeof window.EduPlanAttendance.open === "function") {
             window.EduPlanAttendance.open();
           }
+        } else if (viewName === "curriculum") {
+          closeProfileModal();
+          closePreviewModal();
+          if (window.EduPlanCurriculum && typeof window.EduPlanCurriculum.open === "function") {
+            window.EduPlanCurriculum.open();
+          }
         } else if (viewName === "dashboard") {
           renderDashboard();
         }
@@ -1183,9 +1201,14 @@
       }
 
       function switchTopModule(moduleKey) {
-        showView(moduleKey === "attendance" ? "attendance" : "dashboard");
+        if (moduleKey === "attendance") {
+          showView("attendance");
+        } else if (moduleKey === "curriculum") {
+          showView("curriculum");
+        } else {
+          showView("dashboard");
+        }
       }
-
       // ===================================================================
       // 5. DASHBOARD DOKUMEN SAYA
       // ===================================================================
@@ -1370,7 +1393,6 @@
         document.getElementById("profPrincipalNip").value = target.nip_kepsek || "";
         document.getElementById("profileFormHeading").textContent = "Edit Profil Tersimpan";
       }
-
       function setActiveProfile(id) {
         window.appState.activeProfileId = id;
         localStorage.setItem(STORAGE_KEYS.activeProfileId, id);
@@ -1379,9 +1401,12 @@
         if (window.EduPlanAttendance && typeof window.EduPlanAttendance.syncClasses === "function") {
           window.EduPlanAttendance.syncClasses();
         }
+        if (window.EduPlanCurriculum && typeof window.EduPlanCurriculum.syncClasses === "function") {
+          window.EduPlanCurriculum.syncClasses();
+        }
         showAppToast("Profil aktif diperbarui.", "success");
       }
-
+      
       function deleteProfile(id) {
         if (!confirm("Hapus profil ini? Data absensi murid tidak ikut terhapus.")) return;
         window.appState.profiles = window.appState.profiles.filter((p) => p.id !== id);
@@ -1397,9 +1422,12 @@
         if (window.EduPlanAttendance && typeof window.EduPlanAttendance.syncClasses === "function") {
           window.EduPlanAttendance.syncClasses();
         }
+        if (window.EduPlanCurriculum && typeof window.EduPlanCurriculum.syncClasses === "function") {
+          window.EduPlanCurriculum.syncClasses();
+        }
         showAppToast("Profil dihapus.", "success");
       }
-
+      
       function saveProfileForm(event) {
         event.preventDefault();
         const existingId = document.getElementById("profFormId").value.trim();
@@ -1432,7 +1460,10 @@
         if (window.EduPlanAttendance && typeof window.EduPlanAttendance.syncClasses === "function") {
           window.EduPlanAttendance.syncClasses();
         }
-        showAppToast("Profil berhasil disimpan & disinkronkan ke Rekap Absensi.", "success");
+        if (window.EduPlanCurriculum && typeof window.EduPlanCurriculum.syncClasses === "function") {
+          window.EduPlanCurriculum.syncClasses();
+        }
+        showAppToast("Profil berhasil disimpan & disinkronkan ke Rekap Absensi serta Kurikulum.", "success");
       }
 
       // ===================================================================
@@ -3006,7 +3037,8 @@
     })();
   </script>
 
-  <!-- Path root sejajar index.html -->
+ <!-- Path root sejajar index.html -->
   <script src="./attendance.js"></script>
+  <script src="./curriculum.js"></script>
 </body>
 </html>
