@@ -7,11 +7,6 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/docx@8.5.0/build/index.umd.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
-  <!-- CDN Rekap Absensi (Chart & Excel) -->
-  <!-- Panggilan Modul Rekap Absensi -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/docx@8.5.0/build/index.umd.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
   <!-- CDN Rekap Absensi: Chart.js + ExcelJS (sesuai attendance.js) -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
@@ -58,7 +53,15 @@
   <!-- =================================================================== -->
   <div id="viewDashboard" class="min-h-screen flex flex-col">
     <header class="bg-white border-b border-slate-200 sticky top-0 z-20">
-      <div class="flex flex-wrap items-center gap-2.5">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="bg-indigo-600 text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full">v1.0 STUDIO</span>
+            <span class="text-xs font-medium text-slate-500">Kurikulum Merdeka &bull; Pembelajaran Mendalam 2025</span>
+          </div>
+          <h1 class="text-xl font-bold text-slate-900 mt-0.5">Modul Ajar Pembelajaran Mendalam</h1>
+        </div>
+        <div class="flex flex-wrap items-center gap-2.5">
           <nav aria-label="Navigasi Utama" class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
             <button type="button" data-module-tab="modul" onclick="switchTopModule('modul')" class="px-3 py-1.5 text-xs font-bold rounded-lg bg-white text-indigo-700 shadow-sm transition">
               📘 Modul Ajar
@@ -69,12 +72,13 @@
           </nav>
           <button type="button" onclick="openProfileModal()" class="px-3.5 py-2 text-xs sm:text-sm font-semibold bg-white text-slate-700 border border-slate-300 rounded-xl hover:bg-slate-50 transition flex items-center gap-1.5">
             <span>👤 Profil Guru &amp; Kelas</span>
-            <span id="profileCountBadge" class="bg-slate-200 text-slate-700 text-xs px-1.5 py-0.5 rounded-full">1</span>
+            <span id="profileCountBadge" class="bg-slate-200 text-slate-700 text-xs px-1.5 py-0.5 rounded-full">0</span>
           </button>
           <button type="button" onclick="startNewWizard()" class="px-4 py-2 text-xs sm:text-sm font-bold bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 shadow-sm transition flex items-center gap-1.5">
             <span>+ Buat Modul Ajar Baru</span>
           </button>
         </div>
+      </div>
     </header>
 
     <main class="max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 flex-1">
@@ -100,9 +104,6 @@
     </main>
   </div>
 
-  <!-- =================================================================== -->
-  <!-- VIEW 1B: KONTAINER UTAMA MODUL REKAP ABSENSI (attendance.js)        -->
-  <!-- =================================================================== -->
   <!-- =================================================================== -->
   <!-- VIEW 1B: MODUL DATA MURID, ABSENSI HARIAN, GRAFIK & EXCEL           -->
   <!-- =================================================================== -->
@@ -312,7 +313,115 @@
     </main>
   </div>
 
-  <!-- MODAL: TAMBAH / EDIT MURID -->
+  <!-- =================================================================== -->
+  <!-- VIEW 2: GUIDED PLANNING WIZARD (PEMULIHAN DARI FILE ASLI)           -->
+  <!-- =================================================================== -->
+  <div id="viewWizard" class="hidden min-h-screen flex-col">
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-20">
+      <div class="max-w-4xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
+        <button type="button" onclick="showView('dashboard')" class="text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 flex items-center gap-1">
+          &larr; Kembali ke Dokumen Saya
+        </button>
+        <span class="text-xs font-bold text-indigo-700 bg-indigo-50 px-3 py-1 rounded-full">Perencanaan Modul Ajar Terpandu</span>
+      </div>
+    </header>
+    <main class="max-w-4xl w-full mx-auto px-4 sm:px-6 py-10 flex-1">
+      <div class="bg-white rounded-2xl border border-amber-200 shadow-sm p-6 sm:p-8 space-y-4">
+        <div class="inline-flex items-center gap-2 bg-amber-50 text-amber-800 border border-amber-200 px-3 py-1 rounded-full text-xs font-bold">
+          Diperlukan File Modul Ajar Asli
+        </div>
+        <h2 class="text-lg font-bold text-slate-900">Wizard &amp; Editor Modul Ajar Belum Terpasang di File Ini</h2>
+        <p class="text-sm text-slate-600 leading-relaxed">
+          Pada file <code>index (2).html</code> yang terakhir diunggah, markup formulir Wizard 4 langkah, Editor 3 kolom, Preview cetak, dan skrip koneksi ke <code>/api/generate</code> serta <code>/api/revise-section</code> sudah hilang. Buka riwayat <strong>History / Commits</strong> pada <code>index.html</code> di repositori GitHub Anda untuk memulihkan versi asli sebelum penambahan Rekap Absensi, lalu gabungkan kembali dengan modul absensi ini.
+        </p>
+        <div class="flex flex-wrap items-center gap-2.5 pt-2">
+          <button type="button" onclick="showView('dashboard')" class="px-4 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50 transition">
+            &larr; Kembali ke Dashboard
+          </button>
+          <button type="button" onclick="switchTopModule('attendance')" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs sm:text-sm font-bold hover:bg-emerald-700 shadow-sm transition">
+            📊 Buka Rekap Absensi
+          </button>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- MODAL: PROFIL GURU, SEKOLAH & KELAS (TERHUBUNG KE attendance.js)    -->
+  <!-- =================================================================== -->
+  <div id="modalProfiles" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">Profil Guru, Sekolah &amp; Kelas</h3>
+          <p class="text-xs text-slate-500">Data tersimpan lokal dan otomatis dipakai pada kop serta tanda tangan ekspor Excel absensi.</p>
+        </div>
+        <button type="button" onclick="closeProfileModal()" class="text-slate-400 hover:text-slate-700 text-2xl leading-none px-1">&times;</button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-5 flex-1">
+        <!-- Daftar Profil Tersimpan -->
+        <div id="profileListContainer" class="space-y-2"></div>
+
+        <!-- Form Tambah / Perbarui Profil -->
+        <form id="profileForm" onsubmit="saveProfileForm(event)" class="border border-slate-200 rounded-2xl p-4 bg-slate-50/70 space-y-3.5">
+          <input type="hidden" id="profFormId" />
+          <div class="flex items-center justify-between">
+            <h4 id="profileFormHeading" class="text-xs sm:text-sm font-bold text-slate-800">Tambah Profil Baru</h4>
+            <button type="button" onclick="resetProfileForm()" class="text-xs font-semibold text-indigo-700 hover:underline">Reset Form</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="sm:col-span-2">
+              <label for="profSchool" class="block text-xs font-bold text-slate-600 mb-1">Satuan Pendidikan / Nama Sekolah</label>
+              <input type="text" id="profSchool" required placeholder="Contoh: SDN Harapan Bangsa 01" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div>
+              <label for="profClassName" class="block text-xs font-bold text-slate-600 mb-1">Nama Kelas</label>
+              <input type="text" id="profClassName" placeholder="Contoh: Kelas VB" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div>
+              <label for="profFase" class="block text-xs font-bold text-slate-600 mb-1">Fase</label>
+              <select id="profFase" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="">- Pilih Fase (Opsional) -</option>
+                <option value="Fase A">Fase A (Kelas 1–2)</option>
+                <option value="Fase B">Fase B (Kelas 3–4)</option>
+                <option value="Fase C">Fase C (Kelas 5–6)</option>
+                <option value="Fase D">Fase D (SMP)</option>
+                <option value="Fase E">Fase E (Kelas 10)</option>
+                <option value="Fase F">Fase F (Kelas 11–12)</option>
+              </select>
+            </div>
+            <div>
+              <label for="profTeacherName" class="block text-xs font-bold text-slate-600 mb-1">Nama Guru / Wali Kelas</label>
+              <input type="text" id="profTeacherName" required placeholder="Nama lengkap & gelar" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div>
+              <label for="profTeacherNip" class="block text-xs font-bold text-slate-600 mb-1">NIP Guru (opsional)</label>
+              <input type="text" id="profTeacherNip" placeholder="-" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div>
+              <label for="profPrincipalName" class="block text-xs font-bold text-slate-600 mb-1">Nama Kepala Sekolah</label>
+              <input type="text" id="profPrincipalName" placeholder="Nama lengkap & gelar" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div>
+              <label for="profPrincipalNip" class="block text-xs font-bold text-slate-600 mb-1">NIP Kepala Sekolah (opsional)</label>
+              <input type="text" id="profPrincipalNip" placeholder="-" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div class="sm:col-span-2">
+              <label for="profCity" class="block text-xs font-bold text-slate-600 mb-1">Kota / Tempat Tanda Tangan</label>
+              <input type="text" id="profCity" placeholder="Contoh: Jakarta" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+          </div>
+          <div class="flex items-center justify-end gap-2 pt-1">
+            <button type="button" onclick="closeProfileModal()" class="px-4 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100">Tutup</button>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 shadow-sm">Simpan Profil</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: TAMBAH / EDIT MURID (attendance.js) -->
   <div id="attStudentModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md overflow-hidden">
       <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
@@ -356,133 +465,339 @@
 
   <!-- TOAST NOTIFIKASI ABSENSI -->
   <div id="attToast" class="hidden fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold shadow-lg"></div>
-  <!-- =================================================================== -->
-  <!-- VIEW 2: GUIDED PLANNING WIZARD (4 LANGKAH)                          -->
-  <!-- =================================================================== -->
-  <div id="viewWizard" class="hidden min-h-screen flex flex-col">
-    <header class="bg-white border-b border-slate-200 sticky top-0 z-20">
-      <div class="max-w-4xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
-        <button type="button" onclick="showView('dashboard')" class="text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 flex items-center gap-1">
-          &larr; Kembali ke Dokumen Saya
-        </button>
-        <span class="text-xs font-bold text-indigo-700 bg-indigo-50 px-3 py-1 rounded-full">Perencanaan Modul Ajar Terpandu</span>
-      </div>
-    </header>
-    <!-- ... isi wizard tetap sama seperti dokumen asli ... -->
-  </div>
 
   <!-- =================================================================== -->
-  <!-- VIEW 3: EDITOR PER SECTION & REVISI AI TERARAH (3-KOLOM)            -->
+  <!-- SKRIP INTI SHELL DASHBOARD, PROFIL & NAVIGASI ANTAR-MODUL           -->
   <!-- =================================================================== -->
-  <div id="viewEditor" class="hidden min-h-screen flex flex-col">
-    <!-- ... isi editor tetap sama seperti dokumen asli ... -->
-  </div>
-
-  <!-- =================================================================== -->
-  <!-- MODAL: PROFIL GURU, SEKOLAH & KELAS (F02)                           -->
-  <!-- =================================================================== -->
-  <div id="modalProfiles" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-    <!-- ... isi modal profil tetap sama seperti dokumen asli ... -->
-  </div>
-
-  <!-- =================================================================== -->
-  <!-- MODAL: LIVE PREVIEW DOKUMEN & EKSPOR DOCX / PDF (F08)               -->
-  <!-- =================================================================== -->
-  <div id="modalPreview" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex flex-col">
-    <!-- ... isi modal preview tetap sama seperti dokumen asli ... -->
-  </div>
-
   <script>
-    // Navigasi antar-modul utama (Modul Ajar vs Rekap Absensi)
-    function switchTopModule(moduleKey) {
-      const attendanceView = document.getElementById("viewAttendance");
-      const dashboardView = document.getElementById("viewDashboard");
-      const wizardView = document.getElementById("viewWizard");
-      const editorView = document.getElementById("viewEditor");
+    (() => {
+      "use strict";
 
-      [dashboardView, wizardView, editorView, attendanceView].forEach(el => {
-        if (el) el.classList.add("hidden");
-      });
+      const PROFILE_KEY = "eduplan_profile";
+      const CLASSES_KEY = "eduplan_classes";
+      const ACTIVE_PROFILE_KEY = "eduplan_active_profile_id";
+      const DOCS_KEY = "eduplan_documents";
 
-      if (moduleKey === "attendance") {
-        attendanceView.classList.remove("hidden");
-        if (window.AttendanceModule && typeof window.AttendanceModule.mount === "function") {
-          window.AttendanceModule.mount({
-            rootId: "attendanceAppRoot",
-            toolbarId: "attendanceToolbar",
-            summaryId: "attendanceSummaryCards",
-            tableId: "attendanceTableContainer",
-            chartCanvasId: "attendanceChartCanvas",
-            profiles: (typeof appState !== "undefined" && appState.profiles) ? appState.profiles : []
-          });
-        }
-      } else {
-        if (typeof showView === "function") {
-          showView("dashboard");
-        } else {
-          dashboardView.classList.remove("hidden");
+      function safeReadJSON(key, fallback) {
+        try {
+          const raw = localStorage.getItem(key);
+          return raw ? JSON.parse(raw) : fallback;
+        } catch {
+          return fallback;
         }
       }
-    }
 
-    // Hook kecil agar showView('dashboard') juga menyembunyikan viewAttendance
-    const _origShowView = typeof showView === "function" ? showView : null;
-    if (_origShowView) {
-      window.showView = function(viewName) {
-        const attendanceView = document.getElementById("viewAttendance");
-        if (attendanceView) attendanceView.classList.add("hidden");
-        return _origShowView(viewName);
+      function safeWriteJSON(key, value) {
+        try {
+          localStorage.setItem(key, JSON.stringify(value));
+        } catch (err) {
+          console.error("Gagal menyimpan ke localStorage:", err);
+        }
+      }
+
+      function escapeHtml(str) {
+        return String(str ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function loadProfilesFromStorage() {
+        const raw = safeReadJSON(PROFILE_KEY, []);
+        if (Array.isArray(raw)) return raw.filter((p) => p && typeof p === "object");
+        if (raw && typeof raw === "object") return [raw];
+        return [];
+      }
+
+      function syncClassesFromProfiles() {
+        const classes = window.appState.profiles
+          .filter((p) => p && String(p.nama_kelas || p.name || "").trim() !== "")
+          .map((p) => ({
+            id: p.id,
+            name: String(p.nama_kelas || p.name).trim(),
+            fase: String(p.fase || "").trim()
+          }));
+        safeWriteJSON(CLASSES_KEY, classes);
+      }
+
+      function updateProfileBadge() {
+        const badge = document.getElementById("profileCountBadge");
+        if (badge) badge.textContent = String(window.appState.profiles.length);
+      }
+
+      // State global yang dibaca langsung oleh attendance.js
+      window.appState = {
+        profiles: loadProfilesFromStorage(),
+        activeProfileId: localStorage.getItem(ACTIVE_PROFILE_KEY) || "",
+        documents: Array.isArray(safeReadJSON(DOCS_KEY, [])) ? safeReadJSON(DOCS_KEY, []) : []
       };
-    }
-  </script>
 
-  <!-- Panggilan Modul Rekap Absensi (input manual ke js/attendance.js) -->
-  <script src="js/attendance.js"></script>
-  <script>
-    function switchTopModule(moduleKey) {
-      const attendanceView = document.getElementById("viewAttendance");
-      const dashboardView = document.getElementById("viewDashboard");
-      const wizardView = document.getElementById("viewWizard");
-      const editorView = document.getElementById("viewEditor");
-
-      [dashboardView, wizardView, editorView].forEach((el) => {
-        if (el) el.classList.add("hidden");
-      });
-      if (attendanceView) {
-        attendanceView.classList.add("hidden");
-        attendanceView.classList.remove("flex");
+      if (!window.appState.activeProfileId && window.appState.profiles.length > 0) {
+        window.appState.activeProfileId = window.appState.profiles[0].id || "";
       }
 
-      if (moduleKey === "attendance") {
-        if (attendanceView) {
-          attendanceView.classList.remove("hidden");
-          attendanceView.classList.add("flex");
-        }
-        if (window.EduPlanAttendance && typeof window.EduPlanAttendance.open === "function") {
-          window.EduPlanAttendance.open();
-        }
-      } else {
-        if (typeof window.showView === "function") {
-          window.showView("dashboard");
-        } else if (dashboardView) {
-          dashboardView.classList.remove("hidden");
-        }
-      }
-    }
+      function showView(viewName) {
+        const dashboardView = document.getElementById("viewDashboard");
+        const attendanceView = document.getElementById("viewAttendance");
+        const wizardView = document.getElementById("viewWizard");
 
-    document.addEventListener("DOMContentLoaded", () => {
-      if (typeof window.showView === "function") {
-        const origShowView = window.showView;
-        window.showView = function (viewName) {
-          const attendanceView = document.getElementById("viewAttendance");
-          if (attendanceView) {
-            attendanceView.classList.add("hidden");
-            attendanceView.classList.remove("flex");
+        [dashboardView, wizardView].forEach((el) => {
+          if (el) {
+            el.classList.add("hidden");
+            el.classList.remove("flex");
           }
-          return origShowView(viewName);
-        };
+        });
+        if (attendanceView) {
+          attendanceView.classList.add("hidden");
+          attendanceView.classList.remove("flex");
+        }
+
+        if (viewName === "attendance") {
+          if (attendanceView) {
+            attendanceView.classList.remove("hidden");
+            attendanceView.classList.add("flex");
+          }
+          if (window.EduPlanAttendance && typeof window.EduPlanAttendance.open === "function") {
+            window.EduPlanAttendance.open();
+          }
+        } else if (viewName === "wizard") {
+          if (wizardView) {
+            wizardView.classList.remove("hidden");
+            wizardView.classList.add("flex");
+          }
+        } else {
+          if (dashboardView) {
+            dashboardView.classList.remove("hidden");
+            dashboardView.classList.add("flex");
+          }
+          renderDashboard();
+        }
       }
-    });
+
+      function switchTopModule(moduleKey) {
+        showView(moduleKey === "attendance" ? "attendance" : "dashboard");
+      }
+
+      function startNewWizard() {
+        showView("wizard");
+      }
+
+      function renderDashboard() {
+        const grid = document.getElementById("documentsGrid");
+        if (!grid) return;
+
+        const query = (document.getElementById("docSearchInput")?.value || "").trim().toLowerCase();
+        const statusFilter = document.getElementById("docStatusFilter")?.value || "ALL";
+        const docs = Array.isArray(window.appState.documents) ? window.appState.documents : [];
+
+        const filtered = docs.filter((doc) => {
+          const title = String(doc?.title || doc?.topik || "").toLowerCase();
+          const mapel = String(doc?.mapel || doc?.subject || "").toLowerCase();
+          const status = String(doc?.status || "Draft");
+          const matchText = !query || title.includes(query) || mapel.includes(query);
+          const matchStatus = statusFilter === "ALL" || status === statusFilter;
+          return matchText && matchStatus;
+        });
+
+        if (filtered.length === 0) {
+          grid.innerHTML = `
+            <div class="md:col-span-2 lg:col-span-3 bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-3 shadow-sm">
+              <div class="text-sm font-bold text-slate-900">
+                ${docs.length === 0 ? "Belum Ada Dokumen Modul Ajar Tersimpan di Sini" : "Tidak Ada Dokumen yang Cocok dengan Filter"}
+              </div>
+              <p class="text-xs text-slate-500 max-w-xl mx-auto leading-relaxed">
+                Modul <strong>Rekap Absensi</strong> sudah aktif sepenuhnya. Untuk mengembalikan formulir Wizard, Editor, Preview, dan ekspor DOCX/PDF Modul Ajar, pulihkan file <code>index.html</code> asli Anda dari riwayat commit GitHub.
+              </p>
+              <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+                <button type="button" onclick="openProfileModal()" class="px-4 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition">
+                  Atur Profil Guru &amp; Kelas
+                </button>
+                <button type="button" onclick="switchTopModule('attendance')" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 shadow-sm transition">
+                  📊 Buka Rekap Absensi
+                </button>
+              </div>
+            </div>`;
+          return;
+        }
+
+        grid.innerHTML = filtered
+          .map((doc) => {
+            const title = escapeHtml(doc?.title || doc?.topik || "Modul Ajar Tanpa Judul");
+            const mapel = escapeHtml(doc?.mapel || doc?.subject || "-");
+            const kelas = escapeHtml(doc?.kelas || doc?.fase || "-");
+            const status = escapeHtml(doc?.status || "Draft");
+            const badgeCls =
+              status === "Generated"
+                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                : status === "Edited"
+                ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+                : "bg-slate-100 text-slate-600 border-slate-200";
+            return `
+              <article class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col gap-3">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${badgeCls}">${status}</span>
+                  <span class="text-[11px] font-medium text-slate-500">${kelas}</span>
+                </div>
+                <div>
+                  <h3 class="text-sm font-bold text-slate-900 line-clamp-2">${title}</h3>
+                  <p class="text-xs text-slate-500 mt-1">${mapel}</p>
+                </div>
+              </article>`;
+          })
+          .join("");
+      }
+
+      function renderProfileList() {
+        const container = document.getElementById("profileListContainer");
+        if (!container) return;
+
+        if (window.appState.profiles.length === 0) {
+          container.innerHTML = `<div class="rounded-xl border border-dashed border-slate-300 p-4 text-xs text-slate-500 text-center">Belum ada profil tersimpan. Isi formulir di bawah untuk menambahkan profil guru &amp; kelas.</div>`;
+          return;
+        }
+
+        container.innerHTML = window.appState.profiles
+          .map((p) => {
+            const isActive = p.id === window.appState.activeProfileId;
+            return `
+              <div class="rounded-xl border p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${isActive ? "border-indigo-300 bg-indigo-50/50" : "border-slate-200 bg-white"}">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2">
+                    <span class="text-xs sm:text-sm font-bold text-slate-900 truncate">${escapeHtml(p.nama_penyusun || "Guru")}</span>
+                    ${isActive ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-600 text-white">Aktif</span>' : ""}
+                  </div>
+                  <div class="text-xs text-slate-500 truncate">
+                    ${escapeHtml(p.satuan_pendidikan || "-")}${p.nama_kelas ? ` &bull; ${escapeHtml(p.nama_kelas)}` : ""}${p.fase ? ` (${escapeHtml(p.fase)})` : ""}
+                  </div>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  ${!isActive ? `<button type="button" onclick="setActiveProfile('${escapeHtml(p.id)}')" class="px-2.5 py-1 rounded-lg border border-indigo-200 text-xs font-semibold text-indigo-700 hover:bg-indigo-50">Pilih</button>` : ""}
+                  <button type="button" onclick="editProfile('${escapeHtml(p.id)}')" class="px-2.5 py-1 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100">Edit</button>
+                  <button type="button" onclick="deleteProfile('${escapeHtml(p.id)}')" class="px-2.5 py-1 rounded-lg border border-rose-200 text-xs font-semibold text-rose-700 hover:bg-rose-50">Hapus</button>
+                </div>
+              </div>`;
+          })
+          .join("");
+      }
+
+      function resetProfileForm() {
+        document.getElementById("profileForm")?.reset();
+        document.getElementById("profFormId").value = "";
+        document.getElementById("profileFormHeading").textContent = "Tambah Profil Baru";
+      }
+
+      function openProfileModal() {
+        renderProfileList();
+        resetProfileForm();
+        document.getElementById("modalProfiles")?.classList.remove("hidden");
+      }
+
+      function closeProfileModal() {
+        document.getElementById("modalProfiles")?.classList.add("hidden");
+      }
+
+      function editProfile(id) {
+        const target = window.appState.profiles.find((p) => p.id === id);
+        if (!target) return;
+        document.getElementById("profFormId").value = target.id;
+        document.getElementById("profSchool").value = target.satuan_pendidikan || "";
+        document.getElementById("profClassName").value = target.nama_kelas || "";
+        document.getElementById("profFase").value = target.fase || "";
+        document.getElementById("profTeacherName").value = target.nama_penyusun || "";
+        document.getElementById("profTeacherNip").value = target.nip_penyusun || "";
+        document.getElementById("profPrincipalName").value = target.nama_kepsek || "";
+        document.getElementById("profPrincipalNip").value = target.nip_kepsek || "";
+        document.getElementById("profCity").value = target.kota || "";
+        document.getElementById("profileFormHeading").textContent = "Edit Profil Tersimpan";
+      }
+
+      function setActiveProfile(id) {
+        window.appState.activeProfileId = id;
+        localStorage.setItem(ACTIVE_PROFILE_KEY, id);
+        renderProfileList();
+        if (window.EduPlanAttendance && typeof window.EduPlanAttendance.syncClasses === "function") {
+          window.EduPlanAttendance.syncClasses();
+        }
+      }
+
+      function deleteProfile(id) {
+        if (!confirm("Hapus profil ini? Data absensi murid tidak ikut terhapus.")) return;
+        window.appState.profiles = window.appState.profiles.filter((p) => p.id !== id);
+        if (window.appState.activeProfileId === id) {
+          window.appState.activeProfileId = window.appState.profiles[0]?.id || "";
+          localStorage.setItem(ACTIVE_PROFILE_KEY, window.appState.activeProfileId);
+        }
+        safeWriteJSON(PROFILE_KEY, window.appState.profiles);
+        syncClassesFromProfiles();
+        updateProfileBadge();
+        renderProfileList();
+        if (window.EduPlanAttendance && typeof window.EduPlanAttendance.syncClasses === "function") {
+          window.EduPlanAttendance.syncClasses();
+        }
+      }
+
+      function saveProfileForm(event) {
+        event.preventDefault();
+        const existingId = document.getElementById("profFormId").value.trim();
+        const id = existingId || "prof_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6);
+
+        const record = {
+          id,
+          satuan_pendidikan: document.getElementById("profSchool").value.trim(),
+          nama_kelas: document.getElementById("profClassName").value.trim(),
+          fase: document.getElementById("profFase").value,
+          nama_penyusun: document.getElementById("profTeacherName").value.trim(),
+          nip_penyusun: document.getElementById("profTeacherNip").value.trim() || "-",
+          nama_kepsek: document.getElementById("profPrincipalName").value.trim() || "Kepala Sekolah",
+          nip_kepsek: document.getElementById("profPrincipalNip").value.trim() || "-",
+          kota: document.getElementById("profCity").value.trim() || "Jakarta"
+        };
+
+        const idx = window.appState.profiles.findIndex((p) => p.id === id);
+        if (idx >= 0) {
+          window.appState.profiles[idx] = record;
+        } else {
+          window.appState.profiles.push(record);
+        }
+
+        window.appState.activeProfileId = id;
+        safeWriteJSON(PROFILE_KEY, window.appState.profiles);
+        localStorage.setItem(ACTIVE_PROFILE_KEY, id);
+        syncClassesFromProfiles();
+        updateProfileBadge();
+        renderProfileList();
+        resetProfileForm();
+
+        if (window.EduPlanAttendance && typeof window.EduPlanAttendance.syncClasses === "function") {
+          window.EduPlanAttendance.syncClasses();
+        }
+      }
+
+      // Ekspos handler ke scope global untuk atribut onclick / oninput / onsubmit
+      window.showView = showView;
+      window.switchTopModule = switchTopModule;
+      window.startNewWizard = startNewWizard;
+      window.renderDashboard = renderDashboard;
+      window.openProfileModal = openProfileModal;
+      window.closeProfileModal = closeProfileModal;
+      window.resetProfileForm = resetProfileForm;
+      window.editProfile = editProfile;
+      window.setActiveProfile = setActiveProfile;
+      window.deleteProfile = deleteProfile;
+      window.saveProfileForm = saveProfileForm;
+
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") closeProfileModal();
+      });
+
+      document.addEventListener("DOMContentLoaded", () => {
+        updateProfileBadge();
+        syncClassesFromProfiles();
+        renderDashboard();
+      });
+    })();
   </script>
 
   <!-- Path root sejajar index.html -->
