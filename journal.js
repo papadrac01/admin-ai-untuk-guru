@@ -72,20 +72,17 @@
     activeTab: "input", // input | history | recap
     selectedDate: getLocalTodayISO(),
     showLocalAbsentDetails: false,
-    // Filter Riwayat
-    histSemester: "all", // all | 1 | 2
-    histMonth: "all", // all | YYYY-MM
+    histSemester: "all",
+    histMonth: "all",
     histSubject: "all",
     histStatus: "all",
     histSearch: "",
-    // Mode Rekap & Ekspor
-    recapMode: "month", // month | semester
-    recapMonth: nowDate.getMonth(), // 0-11
+    recapMode: "month",
+    recapMonth: nowDate.getMonth(),
     recapYear: nowDate.getFullYear(),
     recapSemester: nowDate.getMonth() >= 6 ? 1 : 2,
     recapTahunAjaran: inferTahunAjaranFromDate(nowDate),
     recapSubject: "all",
-    // Timer & Toast
     saveTimer: null,
     toastTimer: null
   };
@@ -361,7 +358,6 @@
       });
     }
 
-    // Ikut membaca kelas lokal dari attendance.js agar classId selalu identik
     const attFallbackClasses = safeReadJSON(ATT_FALLBACK_CLASSES_KEY, []);
     if (Array.isArray(attFallbackClasses)) {
       attFallbackClasses.forEach((c) => {
@@ -425,7 +421,6 @@
     const curr = getCurriculumStore();
     const direct = curr.plans?.[classId];
     if (Array.isArray(direct) && direct.length > 0) return direct;
-    // Fallback jika user memakai profil default yang hanya memiliki 1 entri kurikulum
     const keys = Object.keys(curr.plans || {});
     if (keys.length === 1 && Array.isArray(curr.plans[keys[0]])) {
       return curr.plans[keys[0]];
@@ -440,7 +435,6 @@
     if (m && Array.isArray(m.weeks) && m.weeks.length > 0) {
       return m.weeks.length;
     }
-    // Hitung default minggu berbasis jumlah Senin jika kalender kelas belum diatur
     const parsed = parseISODateLocal(uiState.selectedDate);
     const yr = parsed ? parsed.y : nowDate.getFullYear();
     const days = new Date(yr, monthNum, 0).getDate();
@@ -785,7 +779,6 @@
       });
     });
 
-    // Sertakan mapel yang dicatat manual di jurnal meski belum ada di Kurikulum
     Object.entries(realizedMap).forEach(([key, val]) => {
       if (seen.has(key)) return;
       rows.push({
@@ -949,7 +942,6 @@
     const subjects = getCurriculumSubjects(classId);
     const modulDocs = getSavedModulDocs();
 
-    // Tampilkan angka kehadiran aktif (prioritas snapshot tersimpan; jika belum pernah disimpan & absensi ada, gunakan live)
     const snap = entry.attendance_snapshot || { H: 0, S: 0, I: 0, A: 0, total: 0, percentage: 0, recorded: false, source: "manual" };
     const snapCalc = calcAttendanceSnapshotPct(snap);
 
@@ -978,7 +970,6 @@
       return `<option value="${w}" ${plan.week_index === w ? "selected" : ""} ${disabled ? "disabled" : ""}>Minggu ke-${w}${disabled ? " (di luar kalender)" : ""}</option>`;
     }).join("");
 
-    // Kartu saran Promes minggu ini
     const plansHtml = (() => {
       if (!plan.available) {
         return `<div class="text-xs text-slate-500">Modul Kurikulum belum aktif. Anda tetap bisa mengisi sesi secara manual.</div>`;
@@ -1013,7 +1004,6 @@
         </div>`;
     })();
 
-    // Pratinjau lokal sementara daftar tidak hadir (TIDAK disimpan ke localStorage jurnal)
     const localAbsentPanel = (() => {
       if (!uiState.showLocalAbsentDetails || !liveAtt.recorded || liveAtt.absentDetails.length === 0) return "";
       return `
@@ -1031,7 +1021,6 @@
         </div>`;
     })();
 
-    // Kumpulkan opsi TP dari Kurikulum untuk bantuan cepat tiap sesi
     const allTpChoices = [];
     subjects.forEach((subj) => {
       (subj.daftar_tp_atp || []).forEach((tp) => {
@@ -1151,7 +1140,6 @@
     root.innerHTML = `
       <datalist id="jrnSubjectDatalist">${subjectDatalist}</datalist>
 
-      <!-- BAR TANGGAL, MINGGU KALENDER & JENIS HARI -->
       <section class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-4">
         <div class="flex flex-col xl:flex-row xl:items-end justify-between gap-4">
           <div class="flex flex-wrap items-end gap-2.5">
@@ -1197,7 +1185,6 @@
         </div>
       </section>
 
-      <!-- PANEL KEHADIRAN HARIAN (SINKRON attendance.js) -->
       <section class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
           <div class="space-y-1">
@@ -1252,7 +1239,6 @@
         ${localAbsentPanel}
       </section>
 
-      <!-- PANEL SARAN RENCANA MINGGU INI (DARI getCurriculumPlanByWeek) -->
       <section class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -1267,7 +1253,6 @@
         ${plansHtml}
       </section>
 
-      <!-- DAFTAR SESI MENGAJAR -->
       <section class="space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="text-base font-bold text-slate-900">Sesi Mengajar &amp; Catatan Pelaksanaan</h2>
@@ -1281,14 +1266,12 @@
         </div>
       </section>
 
-      <!-- CATATAN UMUM HARIAN -->
       <section class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-2">
         <label for="jrnGeneralNote" class="block text-xs font-bold text-slate-700">Catatan Umum Hari Ini (Opsional — mis. pembiasaan, upacara, agenda wali murid, atau kondisi kelas)</label>
         <textarea id="jrnGeneralNote" rows="2" placeholder="Tambahkan catatan umum non-mapel jika diperlukan..." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs leading-relaxed focus:outline-none focus:ring-2 focus:ring-amber-500">${escapeHtml(entry.general_note)}</textarea>
       </section>
     `;
 
-    // ----- BIND EVENTS SUB-TAB 1 -----
     const changeDate = (newIso) => {
       if (!parseISODateLocal(newIso)) return;
       uiState.selectedDate = newIso;
@@ -1334,7 +1317,6 @@
       renderInputTab(root);
     });
 
-    // Tarik dari Rekap Absensi
     root.querySelector("#jrnPullAttBtn")?.addEventListener("click", () => {
       const fresh = fetchAttendanceLive(classId, dateStr);
       if (!fresh.available) {
@@ -1385,7 +1367,6 @@
       else if (typeof window.showView === "function") window.showView("attendance");
     });
 
-    // Input manual H/S/I/A
     root.querySelectorAll("[data-att-input]").forEach((inp) => {
       inp.addEventListener("input", () => {
         const key = inp.dataset.attInput;
@@ -1406,7 +1387,6 @@
       });
     });
 
-    // Tambah sesi dari saran Promes
     root.querySelectorAll("[data-jrn-add-plan]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const idx = parseInt(btn.dataset.jrnAddPlan, 10);
@@ -1464,7 +1444,6 @@
       saveStoreDebounced();
     });
 
-    // Event delegation untuk kartu sesi
     const sesContainer = root.querySelector("#jrnSessionsContainer");
     if (sesContainer) {
       sesContainer.addEventListener("input", (e) => {
@@ -1573,7 +1552,6 @@
     const classId = getActiveClassId();
     const allEntries = getEntriesByClass(classId);
 
-    // Kumpulkan opsi bulan & mata pelajaran unik
     const monthSet = new Set();
     const subjSet = new Set();
     allEntries.forEach((e) => {
@@ -1614,7 +1592,6 @@
       return true;
     });
 
-    // Hitung KPI hasil filter
     let totalSessions = 0;
     let totalJp = 0;
     let pctSum = 0;
@@ -1630,11 +1607,9 @@
     });
     const avgPct = pctCount > 0 ? pctSum / pctCount : 0;
 
-    // Progres realisasi JP dibanding Prota
     const progressRows = buildProgressComparisonRows(classId, uiState.histSemester, uiState.histMonth, null);
 
     root.innerHTML = `
-      <!-- KPI RINGKASAN -->
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
           <div class="text-[11px] font-bold uppercase text-slate-500">Hari Tercatat</div>
@@ -1654,7 +1629,6 @@
         </div>
       </div>
 
-      <!-- FILTER RIWAYAT -->
       <section class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
           <div>
@@ -1698,7 +1672,6 @@
         </div>
       </section>
 
-      <!-- PROGRES REALISASI JP VS PROTA -->
       ${progressRows.length > 0 ? `
       <section class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
         <div>
@@ -1727,7 +1700,6 @@
         </div>
       </section>` : ""}
 
-      <!-- DAFTAR RIWAYAT -->
       <section class="space-y-2.5" id="jrnHistoryList">
         ${filtered.length > 0
           ? filtered.map((e) => {
@@ -1967,7 +1939,6 @@
     const recap = getRecapRows(classId);
 
     root.innerHTML = `
-      <!-- KONTROL PERIODE & TOMBOL EKSPOR -->
       <section class="jrn-no-print bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-4">
         <div class="flex flex-col xl:flex-row xl:items-end justify-between gap-4">
           <div class="flex flex-wrap items-end gap-3">
@@ -2025,7 +1996,6 @@
         </div>
       </section>
 
-      <!-- KPI PERIODE -->
       <div class="jrn-no-print grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
           <div class="text-[11px] font-bold uppercase text-slate-500">Hari Tercatat</div>
@@ -2045,7 +2015,6 @@
         </div>
       </div>
 
-      <!-- AREA PRATINJAU & CETAK -->
       <section id="jrnPrintArea" class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
         <div class="text-center border-b border-slate-200 pb-3">
           <div class="text-base font-extrabold text-slate-900 uppercase">JURNAL HARIAN MENGAJAR GURU</div>
@@ -2111,7 +2080,6 @@
           </table>
         </div>
 
-        <!-- BLOK TANDA TANGAN -->
         <div class="grid grid-cols-2 gap-8 pt-6 text-xs text-slate-800">
           <div class="text-center space-y-12">
             <div>
@@ -2205,7 +2173,6 @@
       right: { style: "thin", color: { argb: "FF64748B" } }
     };
 
-    // --- SHEET 1: JURNAL HARIAN ---
     const ws = wb.addWorksheet(safeSheetName("Jurnal Harian"), {
       pageSetup: {
         paperSize: 9,
@@ -2335,7 +2302,6 @@
     }
     ws.getRow(sumRow).height = 21;
 
-    // Blok Tanda Tangan
     const sigStart = sumRow + 2;
     ws.mergeCells(sigStart, 2, sigStart, 7);
     ws.getCell(sigStart, 2).value = "Mengetahui,";
@@ -2369,7 +2335,6 @@
     ws.getCell(sigStart + 6, 11).value = `NIP. ${profile.nip_penyusun}`;
     ws.getCell(sigStart + 6, 11).alignment = { horizontal: "center" };
 
-    // --- SHEET 2: PROGRES JP VS PROTA ---
     const ws2 = wb.addWorksheet(safeSheetName("Progres JP vs Prota"), {
       pageSetup: { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0 }
     });
@@ -2453,7 +2418,6 @@
     } = window.docx;
 
     const FONT = "Calibri";
-    // A4 Landscape: 16838 x 11906 DXA; margin kiri/kanan 720 -> konten 15398 DXA
     const W = 15398;
     const cols = [520, 1280, 960, 1650, 2150, 3250, 1180, 1300, 3108];
 
