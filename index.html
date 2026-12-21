@@ -75,7 +75,7 @@
 <body class="bg-slate-100 text-slate-800 antialiased min-h-screen">
 
   <!-- =================================================================== -->
-  <!-- VIEW 1: DASHBOARD DOKUMEN SAYA                                      -->
+  <!-- VIEW 1: BERANDA / DASHBOARD DOKUMEN SAYA                            -->
   <!-- =================================================================== -->
   <div id="viewDashboard" class="min-h-screen flex flex-col">
     <header class="bg-white border-b border-slate-200 sticky top-0 z-20">
@@ -106,7 +106,7 @@
         <div class="flex flex-wrap items-center gap-2.5">
           <nav aria-label="Navigasi Utama" class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
             <button type="button" data-module-tab="modul" onclick="switchTopModule('modul')" class="px-3 py-1.5 text-xs font-bold rounded-lg bg-white text-indigo-700 shadow-sm transition">
-              📘 Modul Ajar
+              📘 Beranda &amp; Modul
             </button>
             <button type="button" data-module-tab="curriculum" onclick="switchTopModule('curriculum')" class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">
               📅 Kurikulum
@@ -129,24 +129,243 @@
       </div>
     </header>
 
-    <main class="max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 flex-1">
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
-        <div>
-          <h2 class="text-lg font-bold text-slate-900">Dokumen Saya</h2>
-          <p class="text-xs text-slate-500">Seluruh draf modul ajar tersimpan otomatis di peramban Anda.</p>
+    <main class="max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 flex-1 space-y-8">
+      <!-- BARIS KONTROL TAMPILKAN / SEMBUNYIKAN PANDUAN -->
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="inline-flex items-center gap-2 text-xs font-semibold text-slate-500">
+          <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          <span>Ruang Kerja Terintegrasi &bull; Tersimpan 100% Lokal di Browser</span>
         </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <input type="text" id="docSearchInput" oninput="renderDashboard()" placeholder="Cari judul topik atau mapel..." class="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs sm:text-sm w-full sm:w-64 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-          <select id="docStatusFilter" onchange="renderDashboard()" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
-            <option value="ALL">Semua Status</option>
-            <option value="Draft">Draft</option>
-            <option value="Generated">Generated</option>
-            <option value="Edited">Edited</option>
-          </select>
-        </div>
+        <button
+          type="button"
+          id="btnToggleWelcome"
+          onclick="toggleWelcomeSection()"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-sm transition"
+        >
+          <span id="btnToggleWelcomeIcon">▲</span>
+          <span id="btnToggleWelcomeText">Sembunyikan Panduan</span>
+        </button>
       </div>
 
-      <div id="documentsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      <!-- WELCOME SECTION / PANDUAN AWAL GURU -->
+      <section id="welcomeGuideSection" class="space-y-6">
+        <!-- 1. HERO BANNER -->
+        <div class="relative overflow-hidden rounded-3xl bg-gradient-to-br from-indigo-700 via-indigo-600 to-violet-700 text-white p-6 sm:p-10 shadow-lg">
+          <div class="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-white/10 blur-2xl pointer-events-none"></div>
+          <div class="absolute -bottom-24 -left-16 w-64 h-64 rounded-full bg-violet-400/20 blur-2xl pointer-events-none"></div>
+
+          <div class="relative z-10 max-w-3xl space-y-4">
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/25 text-[11px] font-bold tracking-wide uppercase">
+              <span>Ruang Kerja Digital Guru Indonesia</span>
+            </span>
+            <div class="space-y-1.5">
+              <h2 class="text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight">
+                Selamat Datang di MejaGuru
+              </h2>
+              <p class="text-sm sm:text-lg font-semibold text-indigo-100">
+                Semua Administrasi Kelas, Beres dalam Satu Meja.
+              </p>
+            </div>
+            <p class="text-xs sm:text-sm text-indigo-50/95 leading-relaxed max-w-2xl">
+              MejaGuru adalah ruang kerja digital terintegrasi berbasis AI untuk membantu guru Indonesia menyusun perencanaan kurikulum, Modul Ajar Pembelajaran Mendalam, jurnal harian, hingga rekap absensi dengan lebih cepat dan terstruktur. Seluruh data kelas Anda dikelola dalam satu tempat yang rapi, aman, dan siap cetak.
+            </p>
+            <div class="flex flex-wrap items-center gap-3 pt-2">
+              <button
+                type="button"
+                onclick="startNewWizard()"
+                class="px-5 py-2.5 rounded-xl bg-white text-indigo-700 text-xs sm:text-sm font-extrabold shadow-sm hover:bg-indigo-50 transition"
+              >
+                Mulai Buat Modul Ajar
+              </button>
+              <button
+                type="button"
+                onclick="openProfileModal()"
+                class="px-5 py-2.5 rounded-xl bg-indigo-500/30 border border-white/35 text-white text-xs sm:text-sm font-bold hover:bg-indigo-500/50 transition"
+              >
+                Lengkapi Profil Guru
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. RINGKASAN 4 FITUR UTAMA (GRID KARTU 2x2 RESPONSIF) -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-base sm:text-lg font-bold text-slate-900">4 Fitur Utama MejaGuru</h3>
+            <span class="text-xs text-slate-500 hidden sm:inline">Klik kartu untuk langsung membuka modul</span>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <!-- Kartu 1: Kurikulum -->
+            <button
+              type="button"
+              onclick="switchTopModule('curriculum')"
+              class="text-left group bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:border-indigo-300 hover:shadow-md transition flex items-start gap-4"
+            >
+              <div class="w-11 h-11 rounded-2xl bg-indigo-50 text-indigo-700 border border-indigo-100 flex items-center justify-center text-xl shrink-0 group-hover:scale-105 transition">
+                📅
+              </div>
+              <div class="space-y-1">
+                <h4 class="text-sm sm:text-base font-bold text-slate-900 group-hover:text-indigo-700 transition">
+                  Perencanaan Kurikulum Terintegrasi
+                </h4>
+                <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                  Kalender Akademik &rarr; Generator CP, TP, ATP otomatis &rarr; Prota &amp; Promes (ekspor Excel).
+                </p>
+              </div>
+            </button>
+
+            <!-- Kartu 2: Modul Ajar -->
+            <button
+              type="button"
+              onclick="startNewWizard()"
+              class="text-left group bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:border-violet-300 hover:shadow-md transition flex items-start gap-4"
+            >
+              <div class="w-11 h-11 rounded-2xl bg-violet-50 text-violet-700 border border-violet-100 flex items-center justify-center text-xl shrink-0 group-hover:scale-105 transition">
+                📘
+              </div>
+              <div class="space-y-1">
+                <h4 class="text-sm sm:text-base font-bold text-slate-900 group-hover:text-violet-700 transition">
+                  Modul Ajar Pembelajaran Mendalam
+                </h4>
+                <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                  Draf lengkap (8 Dimensi Profil Lulusan, 4 Kerangka Pembelajaran, KKTP 4 tingkat), revisi AI per bagian, ekspor <code class="bg-slate-100 px-1 rounded text-[11px]">.docx</code> &amp; PDF.
+                </p>
+              </div>
+            </button>
+
+            <!-- Kartu 3: Jurnal Harian -->
+            <button
+              type="button"
+              onclick="switchTopModule('journal')"
+              class="text-left group bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:border-amber-300 hover:shadow-md transition flex items-start gap-4"
+            >
+              <div class="w-11 h-11 rounded-2xl bg-amber-50 text-amber-700 border border-amber-100 flex items-center justify-center text-xl shrink-0 group-hover:scale-105 transition">
+                📓
+              </div>
+              <div class="space-y-1">
+                <h4 class="text-sm sm:text-base font-bold text-slate-900 group-hover:text-amber-700 transition">
+                  Jurnal Harian Guru
+                </h4>
+                <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                  Rencana mengajar otomatis dari Promes &amp; rekap kehadiran harian dari Absensi.
+                </p>
+              </div>
+            </button>
+
+            <!-- Kartu 4: Absensi Murid -->
+            <button
+              type="button"
+              onclick="switchTopModule('attendance')"
+              class="text-left group bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:border-emerald-300 hover:shadow-md transition flex items-start gap-4"
+            >
+              <div class="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-100 flex items-center justify-center text-xl shrink-0 group-hover:scale-105 transition">
+                📊
+              </div>
+              <div class="space-y-1">
+                <h4 class="text-sm sm:text-base font-bold text-slate-900 group-hover:text-emerald-700 transition">
+                  Absensi Murid &amp; Rekap Excel
+                </h4>
+                <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                  Input cepat <em>default</em> hadir, grafik kehadiran, dan ekspor Excel (<code class="bg-slate-100 px-1 rounded text-[11px]">.xlsx</code>) ber-rumus otomatis (<em>100% tersimpan lokal di perangkat guru, aman tanpa dikirim ke AI</em>).
+                </p>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <!-- 3. BAGAIMANA MEJAGURU MEMBANTU GURU (3 POIN MANFAAT) -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm space-y-4">
+          <h3 class="text-base font-bold text-slate-900">Bagaimana MejaGuru Membantu Guru</h3>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div class="rounded-xl bg-slate-50 border border-slate-100 p-4 space-y-1.5">
+              <div class="inline-flex items-center gap-2 text-sm font-bold text-indigo-700">
+                <span>⚡</span>
+                <span>Hemat Waktu</span>
+              </div>
+              <p class="text-xs text-slate-600 leading-relaxed">
+                Satu kali input profil &amp; perencanaan, otomatis terhubung ke seluruh dokumen lain tanpa mengetik ulang identitas sekolah atau kelas.
+              </p>
+            </div>
+            <div class="rounded-xl bg-slate-50 border border-slate-100 p-4 space-y-1.5">
+              <div class="inline-flex items-center gap-2 text-sm font-bold text-violet-700">
+                <span>🎯</span>
+                <span>Kontrol Penuh di Tangan Guru (<em>Teacher-in-Control</em>)</span>
+              </div>
+              <p class="text-xs text-slate-600 leading-relaxed">
+                AI hanya menyusun draf awal; guru bebas mengedit, merevisi bagian tertentu, dan memeriksa sebelum diunduh.
+              </p>
+            </div>
+            <div class="rounded-xl bg-slate-50 border border-slate-100 p-4 space-y-1.5">
+              <div class="inline-flex items-center gap-2 text-sm font-bold text-emerald-700">
+                <span>🔒</span>
+                <span>Privasi Terjaga</span>
+              </div>
+              <p class="text-xs text-slate-600 leading-relaxed">
+                Data nama murid dan absensi diproses murni di browser perangkat Anda (<em>localStorage</em>), tidak dikirim ke server AI.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. PANDUAN SINGKAT CARA MENGGUNAKAN (ALUR 4 LANGKAH / STEPPER) -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+            <h3 class="text-base font-bold text-slate-900">Panduan Singkat Cara Menggunakan</h3>
+            <span class="text-xs text-slate-500">Ikuti 4 langkah mudah berikut untuk memulai</span>
+          </div>
+          <ol class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <li class="relative rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-1.5">
+              <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-extrabold">1</span>
+              <h4 class="text-xs sm:text-sm font-bold text-slate-900">Atur Profil &amp; Data Murid</h4>
+              <p class="text-xs text-slate-600 leading-relaxed">
+                Simpan identitas guru/sekolah dan <em>copy-paste</em> daftar nama murid cukup sekali.
+              </p>
+            </li>
+            <li class="relative rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-1.5">
+              <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-extrabold">2</span>
+              <h4 class="text-xs sm:text-sm font-bold text-slate-900">Susun Kalender &amp; CP/TP/ATP</h4>
+              <p class="text-xs text-slate-600 leading-relaxed">
+                Atur minggu efektif dan biarkan AI menyusun ATP, Prota, serta Promes otomatis.
+              </p>
+            </li>
+            <li class="relative rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-1.5">
+              <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-extrabold">3</span>
+              <h4 class="text-xs sm:text-sm font-bold text-slate-900">Buat Modul Ajar</h4>
+              <p class="text-xs text-slate-600 leading-relaxed">
+                Pilih TP dari Promes atau isi wizard singkat, lalu biarkan Gemini AI menyusun drafnya untuk Anda tinjau dan unduh.
+              </p>
+            </li>
+            <li class="relative rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-1.5">
+              <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-extrabold">4</span>
+              <h4 class="text-xs sm:text-sm font-bold text-slate-900">Catat Absen &amp; Jurnal Harian</h4>
+              <p class="text-xs text-slate-600 leading-relaxed">
+                Klik murid yang tidak hadir saja, dan jurnal harian siap diekspor sebagai laporan.
+              </p>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- BAGIAN DOKUMEN SAYA -->
+      <section class="space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900">Dokumen Saya</h2>
+            <p class="text-xs text-slate-500">Seluruh draf modul ajar tersimpan otomatis di peramban Anda.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <input type="text" id="docSearchInput" oninput="renderDashboard()" placeholder="Cari judul topik atau mapel..." class="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs sm:text-sm w-full sm:w-64 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <select id="docStatusFilter" onchange="renderDashboard()" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="ALL">Semua Status</option>
+              <option value="Draft">Draft</option>
+              <option value="Generated">Generated</option>
+              <option value="Edited">Edited</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="documentsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      </section>
     </main>
 
     <!-- Footer Minimalis MejaGuru -->
@@ -212,7 +431,7 @@
         <div class="flex flex-wrap items-center gap-2.5">
           <nav aria-label="Navigasi Modul Absensi" class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
             <button type="button" data-module-tab="modul" onclick="switchTopModule('modul')" class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">
-              📘 Modul Ajar
+              📘 Beranda &amp; Modul
             </button>
             <button type="button" data-module-tab="curriculum" onclick="switchTopModule('curriculum')" class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">
               📅 Kurikulum
@@ -225,7 +444,7 @@
             </button>
           </nav>
           <button type="button" onclick="switchTopModule('modul')" class="px-3.5 py-2 text-xs font-semibold bg-slate-100 text-slate-700 rounded-xl hover:bg-slate-200 transition">
-            &larr; Kembali ke Dashboard
+            &larr; Kembali ke Beranda
           </button>
         </div>
       </div>
@@ -456,7 +675,7 @@
     <header class="bg-white border-b border-slate-200 sticky top-0 z-20">
       <div class="max-w-4xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-2">
         <button type="button" onclick="showView('dashboard')" class="text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 flex items-center gap-1">
-          &larr; Kembali ke Dokumen Saya
+          &larr; Kembali ke Beranda &amp; Dokumen Saya
         </button>
         <span class="text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-100 px-3 py-1 rounded-full">MejaGuru &bull; Perencanaan Modul Ajar</span>
       </div>
@@ -667,7 +886,7 @@
       <div class="max-w-[1440px] mx-auto px-4 sm:px-6 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div class="flex items-center gap-3 min-w-0">
           <button type="button" onclick="backToDashboardFromEditor()" class="shrink-0 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition">
-            &larr; Dashboard
+            &larr; Beranda
           </button>
           <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2">
@@ -1009,6 +1228,7 @@
         activeProfileId: "eduplan_active_profile_id",
         documents: "eduplan_documents"
       };
+      const WELCOME_PREF_KEY = "eduplan_hide_welcome_banner";
 
       const ALLOWED_MODELS = new Set([
         "gemini-3.8-flash",
@@ -1195,8 +1415,27 @@
       }
 
       // ===================================================================
-      // 3. MODAL TENTANG APLIKASI (MEJAGURU)
+      // 3. TOGGLE PANDUAN BERANDA & MODAL TENTANG APLIKASI (MEJAGURU)
       // ===================================================================
+      function applyWelcomeVisibility(isHidden) {
+        const section = document.getElementById("welcomeGuideSection");
+        const icon = document.getElementById("btnToggleWelcomeIcon");
+        const text = document.getElementById("btnToggleWelcomeText");
+        if (!section) return;
+        section.classList.toggle("hidden", isHidden);
+        if (icon) icon.textContent = isHidden ? "▼" : "▲";
+        if (text) text.textContent = isHidden ? "Tampilkan Panduan" : "Sembunyikan Panduan";
+      }
+
+      function toggleWelcomeSection() {
+        const currentlyHidden = localStorage.getItem(WELCOME_PREF_KEY) === "1";
+        const nextHidden = !currentlyHidden;
+        try {
+          localStorage.setItem(WELCOME_PREF_KEY, nextHidden ? "1" : "0");
+        } catch {}
+        applyWelcomeVisibility(nextHidden);
+      }
+
       function openAboutModal() {
         document.getElementById("modalAboutMejaGuru")?.classList.remove("hidden");
       }
@@ -3206,6 +3445,7 @@
       // ===================================================================
       window.showView = showView;
       window.switchTopModule = switchTopModule;
+      window.toggleWelcomeSection = toggleWelcomeSection;
       window.renderDashboard = renderDashboard;
       window.openDocumentInEditor = openDocumentInEditor;
       window.duplicateDocument = duplicateDocument;
@@ -3254,6 +3494,7 @@
       document.addEventListener("DOMContentLoaded", () => {
         updateProfileBadge();
         syncClassesFromProfiles();
+        applyWelcomeVisibility(localStorage.getItem(WELCOME_PREF_KEY) === "1");
         renderDashboard();
       });
     })();
