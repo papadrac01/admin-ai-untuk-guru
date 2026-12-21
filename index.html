@@ -3,7 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Studio Modul Ajar Pembelajaran Mendalam (Kemendikdasmen 2025)</title>
+  <title>MejaGuru — Semua Administrasi Kelas, Beres dalam Satu Meja</title>
+  <meta name="description" content="Semua Administrasi Kelas, Beres dalam Satu Meja. Kelola Modul Ajar Pembelajaran Mendalam, Kurikulum (CP/TP/ATP/Prota/Promes), Jurnal Harian Guru, dan Rekap Absensi secara rapi & 100% lokal." />
+
+  <!-- Open Graph / WhatsApp Preview -->
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="MejaGuru — Semua Administrasi Kelas, Beres dalam Satu Meja" />
+  <meta property="og:description" content="Aplikasi web administrasi guru lengkap: Modul Ajar, Kalender Akademik, CP/TP/ATP, Prota/Promes, Jurnal Harian, dan Rekap Absensi." />
+  <meta property="og:site_name" content="MejaGuru" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="MejaGuru — Semua Administrasi Kelas, Beres dalam Satu Meja" />
+  <meta name="twitter:description" content="Semua Administrasi Kelas, Beres dalam Satu Meja. Kelola Modul Ajar, Kurikulum, Jurnal Harian, dan Rekap Absensi dalam satu aplikasi." />
+
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/docx@8.5.0/build/index.umd.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
@@ -21,9 +32,9 @@
         margin: 14mm;
       }
       body:not(.printing-journal) * {
-      visibility: hidden !important;
-    }
-    body:not(.printing-journal) #modalPreview {
+        visibility: hidden !important;
+      }
+      body:not(.printing-journal) #modalPreview {
         position: static !important;
         display: block !important;
         background: #ffffff !important;
@@ -69,12 +80,28 @@
   <div id="viewDashboard" class="min-h-screen flex flex-col">
     <header class="bg-white border-b border-slate-200 sticky top-0 z-20">
       <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <div class="flex items-center gap-2">
-            <span class="bg-indigo-600 text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full">v1.0 STUDIO</span>
-            <span class="text-xs font-medium text-slate-500">Kurikulum Merdeka &bull; Pembelajaran Mendalam 2025</span>
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center font-extrabold text-sm shadow-sm shrink-0">
+            MG
           </div>
-          <h1 class="text-xl font-bold text-slate-900 mt-0.5">Modul Ajar Pembelajaran Mendalam</h1>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <h1 class="text-xl font-extrabold tracking-tight text-slate-900 truncate">MejaGuru</h1>
+              <button
+                type="button"
+                onclick="openAboutModal()"
+                title="Tentang MejaGuru & Pembuat"
+                aria-label="Tentang Aplikasi MejaGuru"
+                class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-slate-100 text-slate-600 hover:bg-indigo-100 hover:text-indigo-700 border border-slate-200 transition shrink-0"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-3.5 h-3.5">
+                  <path fill-rule="evenodd" d="M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-7-4a1 1 0 1 1-2 0 1 1 0 0 1 2 0ZM9 9a.75.75 0 0 0 0 1.5h.253a.25.25 0 0 1 .244.304l-.459 2.066A1.75 1.75 0 0 0 10.747 15H11a.75.75 0 0 0 0-1.5h-.253a.25.25 0 0 1-.244-.304l.459-2.066A1.75 1.75 0 0 0 9.253 9H9Z" clip-rule="evenodd" />
+                </svg>
+              </button>
+              <span class="hidden sm:inline-block bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold px-2 py-0.5 rounded-full">Kurikulum Merdeka</span>
+            </div>
+            <p class="text-xs font-medium text-slate-500 truncate">Semua Administrasi Kelas, Beres dalam Satu Meja.</p>
+          </div>
         </div>
         <div class="flex flex-wrap items-center gap-2.5">
           <nav aria-label="Navigasi Utama" class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
@@ -85,8 +112,8 @@
               📅 Kurikulum
             </button>
             <button type="button" data-module-tab="journal" onclick="switchTopModule('journal')" class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">
-            📓 Jurnal
-          </button>
+              📓 Jurnal
+            </button>
             <button type="button" data-module-tab="attendance" onclick="switchTopModule('attendance')" class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">
               📊 Rekap Absensi
             </button>
@@ -121,6 +148,36 @@
 
       <div id="documentsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
     </main>
+
+    <!-- Footer Minimalis MejaGuru -->
+    <footer class="no-print mt-auto border-t border-slate-200 bg-white/90 backdrop-blur">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+        <div class="flex flex-wrap items-center justify-center sm:justify-start gap-x-2 gap-y-1">
+          <span class="font-bold text-slate-800">MejaGuru</span>
+          <span class="hidden sm:inline text-slate-300">&bull;</span>
+          <span>Semua Administrasi Kelas, Beres dalam Satu Meja.</span>
+        </div>
+        <div class="flex flex-wrap items-center justify-center sm:justify-end gap-2">
+          <span>Dikembangkan oleh <strong class="text-slate-700">Mochammad Rafli Noer Haiqal</strong></span>
+          <span class="text-slate-300">|</span>
+          <button type="button" onclick="openAboutModal()" class="font-semibold text-indigo-600 hover:text-indigo-800 hover:underline transition">
+            Tentang
+          </button>
+          <span class="text-slate-300">|</span>
+          <a
+            href="https://instagram.com/raflihaiqal_"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center gap-1 font-semibold text-pink-600 hover:text-pink-700 hover:underline transition"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-3.5 h-3.5">
+              <path d="M7.75 2h8.5A5.75 5.75 0 0 1 22 7.75v8.5A5.75 5.75 0 0 1 16.25 22h-8.5A5.75 5.75 0 0 1 2 16.25v-8.5A5.75 5.75 0 0 1 7.75 2Zm0 1.5A4.25 4.25 0 0 0 3.5 7.75v8.5A4.25 4.25 0 0 0 7.75 20.5h8.5a4.25 4.25 0 0 0 4.25-4.25v-8.5A4.25 4.25 0 0 0 16.25 3.5h-8.5Zm4.25 4a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Zm0 1.5a3 3 0 1 0 0 6 3 3 0 0 0 0-6Zm5.25-2.75a1 1 0 1 1 0 2 1 1 0 0 1 0-2Z" />
+            </svg>
+            <span>@raflihaiqal_</span>
+          </a>
+        </div>
+      </div>
+    </footer>
   </div>
 
   <!-- =================================================================== -->
@@ -129,12 +186,28 @@
   <div id="viewAttendance" class="hidden min-h-screen flex-col bg-slate-100">
     <header class="bg-white border-b border-slate-200 sticky top-0 z-20">
       <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <div class="flex items-center gap-2">
-            <span class="bg-emerald-600 text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full">ABSENSI</span>
-            <span class="text-xs font-medium text-slate-500">100% Lokal di Browser &bull; Tidak Mengirim Data Murid ke AI</span>
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-600 to-teal-600 text-white flex items-center justify-center font-extrabold text-sm shadow-sm shrink-0">
+            MG
           </div>
-          <h1 class="text-xl font-bold text-slate-900 mt-0.5">Data Murid &amp; Rekap Absensi</h1>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="font-extrabold text-slate-900">MejaGuru</span>
+              <span class="bg-emerald-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">ABSENSI</span>
+              <button
+                type="button"
+                onclick="openAboutModal()"
+                title="Tentang MejaGuru & Pembuat"
+                aria-label="Tentang Aplikasi MejaGuru"
+                class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-slate-100 text-slate-600 hover:bg-emerald-100 hover:text-emerald-700 border border-slate-200 transition shrink-0"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-3.5 h-3.5">
+                  <path fill-rule="evenodd" d="M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-7-4a1 1 0 1 1-2 0 1 1 0 0 1 2 0ZM9 9a.75.75 0 0 0 0 1.5h.253a.25.25 0 0 1 .244.304l-.459 2.066A1.75 1.75 0 0 0 10.747 15H11a.75.75 0 0 0 0-1.5h-.253a.25.25 0 0 1-.244-.304l.459-2.066A1.75 1.75 0 0 0 9.253 9H9Z" clip-rule="evenodd" />
+                </svg>
+              </button>
+            </div>
+            <h1 class="text-xs font-medium text-slate-500 mt-0.5 truncate">Data Murid &amp; Rekap Absensi &bull; 100% Lokal di Browser</h1>
+          </div>
         </div>
         <div class="flex flex-wrap items-center gap-2.5">
           <nav aria-label="Navigasi Modul Absensi" class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
@@ -145,8 +218,8 @@
               📅 Kurikulum
             </button>
             <button type="button" data-module-tab="journal" onclick="switchTopModule('journal')" class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">
-            📓 Jurnal
-          </button>
+              📓 Jurnal
+            </button>
             <button type="button" data-module-tab="attendance" onclick="switchTopModule('attendance')" class="px-3 py-1.5 text-xs font-bold rounded-lg bg-white text-emerald-700 shadow-sm transition">
               📊 Rekap Absensi
             </button>
@@ -334,16 +407,48 @@
         </div>
       </section>
     </main>
+
+    <!-- Footer Minimalis MejaGuru -->
+    <footer class="no-print mt-auto border-t border-slate-200 bg-white/90 backdrop-blur">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+        <div class="flex flex-wrap items-center justify-center sm:justify-start gap-x-2 gap-y-1">
+          <span class="font-bold text-slate-800">MejaGuru</span>
+          <span class="hidden sm:inline text-slate-300">&bull;</span>
+          <span>Semua Administrasi Kelas, Beres dalam Satu Meja.</span>
+        </div>
+        <div class="flex flex-wrap items-center justify-center sm:justify-end gap-2">
+          <span>Dikembangkan oleh <strong class="text-slate-700">Mochammad Rafli Noer Haiqal</strong></span>
+          <span class="text-slate-300">|</span>
+          <button type="button" onclick="openAboutModal()" class="font-semibold text-indigo-600 hover:text-indigo-800 hover:underline transition">
+            Tentang
+          </button>
+          <span class="text-slate-300">|</span>
+          <a
+            href="https://instagram.com/raflihaiqal_"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center gap-1 font-semibold text-pink-600 hover:text-pink-700 hover:underline transition"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-3.5 h-3.5">
+              <path d="M7.75 2h8.5A5.75 5.75 0 0 1 22 7.75v8.5A5.75 5.75 0 0 1 16.25 22h-8.5A5.75 5.75 0 0 1 2 16.25v-8.5A5.75 5.75 0 0 1 7.75 2Zm0 1.5A4.25 4.25 0 0 0 3.5 7.75v8.5A4.25 4.25 0 0 0 7.75 20.5h8.5a4.25 4.25 0 0 0 4.25-4.25v-8.5A4.25 4.25 0 0 0 16.25 3.5h-8.5Zm4.25 4a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Zm0 1.5a3 3 0 1 0 0 6 3 3 0 0 0 0-6Zm5.25-2.75a1 1 0 1 1 0 2 1 1 0 0 1 0-2Z" />
+            </svg>
+            <span>@raflihaiqal_</span>
+          </a>
+        </div>
+      </div>
+    </footer>
   </div>
 
   <!-- =================================================================== -->
   <!-- VIEW 1C: MODUL PERENCANAAN KURIKULUM TERINTEGRASI (curriculum.js)   -->
   <!-- =================================================================== -->
   <div id="viewCurriculum" class="hidden min-h-screen flex-col bg-slate-100"></div>
+
   <!-- =================================================================== -->
-<!-- VIEW 1C-2: MODUL JURNAL HARIAN GURU (journal.js)                    -->
-<!-- =================================================================== -->
-<div id="viewJournal" class="hidden min-h-screen flex-col bg-slate-100"></div>
+  <!-- VIEW 1C-2: MODUL JURNAL HARIAN GURU (journal.js)                    -->
+  <!-- =================================================================== -->
+  <div id="viewJournal" class="hidden min-h-screen flex-col bg-slate-100"></div>
+
   <!-- =================================================================== -->
   <!-- VIEW 2: GUIDED PLANNING WIZARD (4 LANGKAH)                          -->
   <!-- =================================================================== -->
@@ -353,7 +458,7 @@
         <button type="button" onclick="showView('dashboard')" class="text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 flex items-center gap-1">
           &larr; Kembali ke Dokumen Saya
         </button>
-        <span class="text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-100 px-3 py-1 rounded-full">Perencanaan Modul Ajar Terpandu</span>
+        <span class="text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-100 px-3 py-1 rounded-full">MejaGuru &bull; Perencanaan Modul Ajar</span>
       </div>
     </header>
 
@@ -665,6 +770,78 @@
   </div>
 
   <!-- =================================================================== -->
+  <!-- MODAL: TENTANG APLIKASI (MEJAGURU)                                  -->
+  <!-- =================================================================== -->
+  <div
+    id="modalAboutMejaGuru"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="modalAboutTitle"
+    class="no-print hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4"
+  >
+    <div class="relative w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden">
+      <div class="bg-gradient-to-br from-indigo-600 to-violet-600 px-6 py-5 text-white flex items-start justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center font-extrabold text-base shadow-sm shrink-0">
+            MG
+          </div>
+          <div>
+            <h2 id="modalAboutTitle" class="text-lg font-extrabold tracking-tight leading-tight">MejaGuru</h2>
+            <p class="text-xs text-indigo-100 mt-0.5">Semua Administrasi Kelas, Beres dalam Satu Meja.</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onclick="closeAboutModal()"
+          aria-label="Tutup modal"
+          class="p-1.5 rounded-lg text-white/80 hover:text-white hover:bg-white/15 transition"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-5 h-5">
+            <path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-6 space-y-4 text-sm text-slate-700">
+        <p class="leading-relaxed text-xs sm:text-sm text-slate-600">
+          <strong>MejaGuru</strong> membantu guru menyusun Modul Ajar Pembelajaran Mendalam, Kalender Akademik, CP/TP/ATP, Prota/Promes, Jurnal Harian, serta Rekap Absensi secara terintegrasi. Seluruh data kelas disimpan <strong>100% lokal</strong> di peramban Anda dan dokumen ekspor (`.docx`/`.xlsx`) tetap bersih serta formal untuk ditandatangani Kepala Sekolah.
+        </p>
+
+        <div class="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-2">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Pengembang</div>
+          <div>
+            <div class="text-sm font-bold text-slate-900">Dikembangkan oleh Mochammad Rafli Noer Haiqal</div>
+            <div class="text-xs font-medium text-slate-500 mt-0.5">Guru &amp; Pengembang EdTech</div>
+          </div>
+          <div class="pt-2">
+            <a
+              href="https://instagram.com/raflihaiqal_"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center justify-center gap-2 w-full px-4 py-2.5 rounded-xl bg-gradient-to-r from-pink-600 to-rose-600 text-white text-xs font-bold shadow-sm hover:from-pink-700 hover:to-rose-700 transition"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-4 h-4">
+                <path d="M7.75 2h8.5A5.75 5.75 0 0 1 22 7.75v8.5A5.75 5.75 0 0 1 16.25 22h-8.5A5.75 5.75 0 0 1 2 16.25v-8.5A5.75 5.75 0 0 1 7.75 2Zm0 1.5A4.25 4.25 0 0 0 3.5 7.75v8.5A4.25 4.25 0 0 0 7.75 20.5h8.5a4.25 4.25 0 0 0 4.25-4.25v-8.5A4.25 4.25 0 0 0 16.25 3.5h-8.5Zm4.25 4a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Zm0 1.5a3 3 0 1 0 0 6 3 3 0 0 0 0-6Zm5.25-2.75a1 1 0 1 1 0 2 1 1 0 0 1 0-2Z" />
+              </svg>
+              <span>Ikuti / Hubungi di Instagram (@raflihaiqal_)</span>
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <div class="px-6 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-end">
+        <button
+          type="button"
+          onclick="closeAboutModal()"
+          class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition"
+        >
+          Tutup
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =================================================================== -->
   <!-- MODAL: PROFIL GURU, SEKOLAH & KELAS (TERHUBUNG KE attendance.js)    -->
   <!-- =================================================================== -->
   <div id="modalProfiles" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
@@ -815,15 +992,16 @@
   <!-- TOAST NOTIFIKASI ABSENSI & APLIKASI UTAMA -->
   <div id="attToast" class="hidden fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold shadow-lg"></div>
   <div id="appToast" class="hidden fixed bottom-5 left-5 z-50 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold shadow-lg"></div>
+
   <!-- =================================================================== -->
-  <!-- SKRIP UTAMA: STUDIO MODUL AJAR PM & INTEGRASI REKAP ABSENSI         -->
+  <!-- SKRIP UTAMA: MEJAGURU (MODUL AJAR PM & INTEGRASI MODUL LAIN)        -->
   <!-- =================================================================== -->
   <script>
     (() => {
       "use strict";
 
       // ===================================================================
-      // 1. KONSTANTA, SKEMA & KUNCI PENYIMPANAN (SINKRON DENGAN BACKEND)
+      // 1. KONSTANTA, SKEMA & KUNCI PENYIMPANAN (TIDAK DIUBAH AGAR AMAN)
       // ===================================================================
       const STORAGE_KEYS = {
         profiles: "eduplan_profile",
@@ -1017,7 +1195,18 @@
       }
 
       // ===================================================================
-      // 3. NORMALISASI DATA & STATE GLOBAL (SINKRON DENGAN attendance.js)
+      // 3. MODAL TENTANG APLIKASI (MEJAGURU)
+      // ===================================================================
+      function openAboutModal() {
+        document.getElementById("modalAboutMejaGuru")?.classList.remove("hidden");
+      }
+
+      function closeAboutModal() {
+        document.getElementById("modalAboutMejaGuru")?.classList.add("hidden");
+      }
+
+      // ===================================================================
+      // 4. NORMALISASI DATA & STATE GLOBAL
       // ===================================================================
       function loadProfilesFromStorage() {
         const raw = safeReadJSON(STORAGE_KEYS.profiles, []);
@@ -1168,7 +1357,7 @@
       }
 
       // ===================================================================
-      // 4. NAVIGASI ANTAR-VIEW & ANTAR-MODUL
+      // 5. NAVIGASI ANTAR-VIEW & ANTAR-MODUL
       // ===================================================================
       function showView(viewName) {
         const views = {
@@ -1204,12 +1393,12 @@
           if (window.EduPlanCurriculum && typeof window.EduPlanCurriculum.open === "function") {
             window.EduPlanCurriculum.open();
           }
-          } else if (viewName === "journal") {
-        closeProfileModal();
-        closePreviewModal();
-        if (window.EduPlanJournal && typeof window.EduPlanJournal.open === "function") {
-          window.EduPlanJournal.open();
-        }
+        } else if (viewName === "journal") {
+          closeProfileModal();
+          closePreviewModal();
+          if (window.EduPlanJournal && typeof window.EduPlanJournal.open === "function") {
+            window.EduPlanJournal.open();
+          }
         } else if (viewName === "dashboard") {
           renderDashboard();
         }
@@ -1221,14 +1410,15 @@
           showView("attendance");
         } else if (moduleKey === "curriculum") {
           showView("curriculum");
-          } else if (moduleKey === "journal") {
-        showView("journal");
+        } else if (moduleKey === "journal") {
+          showView("journal");
         } else {
           showView("dashboard");
         }
       }
+
       // ===================================================================
-      // 5. DASHBOARD DOKUMEN SAYA
+      // 6. DASHBOARD DOKUMEN SAYA
       // ===================================================================
       function renderDashboard() {
         const grid = document.getElementById("documentsGrid");
@@ -1343,7 +1533,7 @@
       }
 
       // ===================================================================
-      // 6. MODAL PROFIL GURU, SEKOLAH & KELAS
+      // 7. MODAL PROFIL GURU, SEKOLAH & KELAS
       // ===================================================================
       function renderProfileList() {
         const container = document.getElementById("profileListContainer");
@@ -1411,6 +1601,7 @@
         document.getElementById("profPrincipalNip").value = target.nip_kepsek || "";
         document.getElementById("profileFormHeading").textContent = "Edit Profil Tersimpan";
       }
+
       function setActiveProfile(id) {
         window.appState.activeProfileId = id;
         localStorage.setItem(STORAGE_KEYS.activeProfileId, id);
@@ -1423,12 +1614,11 @@
           window.EduPlanCurriculum.syncClasses();
         }
         if (window.EduPlanJournal && typeof window.EduPlanJournal.syncClasses === "function") {
-        window.EduPlanJournal.syncClasses();
-      }
-        
+          window.EduPlanJournal.syncClasses();
+        }
         showAppToast("Profil aktif diperbarui.", "success");
       }
-      
+
       function deleteProfile(id) {
         if (!confirm("Hapus profil ini? Data absensi murid tidak ikut terhapus.")) return;
         window.appState.profiles = window.appState.profiles.filter((p) => p.id !== id);
@@ -1452,7 +1642,7 @@
         }
         showAppToast("Profil dihapus.", "success");
       }
-      
+
       function saveProfileForm(event) {
         event.preventDefault();
         const existingId = document.getElementById("profFormId").value.trim();
@@ -1495,7 +1685,7 @@
       }
 
       // ===================================================================
-      // 7. GUIDED PLANNING WIZARD (4 LANGKAH) & PEMANGGILAN /api/generate
+      // 8. GUIDED PLANNING WIZARD (4 LANGKAH) & PEMANGGILAN /api/generate
       // ===================================================================
       function renderWizardDimensi() {
         const container = document.getElementById("wizDimensiContainer");
@@ -1549,7 +1739,6 @@
         renderWizardDimensi();
         populateWizardProfileSelect();
 
-        // Reset field topik & konten agar mulai bersih
         document.getElementById("wizMapel").value = "";
         document.getElementById("wizFaseKelas").value = "";
         document.getElementById("wizTopik").value = "";
@@ -1567,7 +1756,6 @@
         clearWizardDimensi();
         hideWizardError();
 
-        // Muat otomatis profil aktif jika ada
         const activeProf =
           window.appState.profiles.find((p) => p.id === window.appState.activeProfileId) ||
           window.appState.profiles[0];
@@ -1859,7 +2047,7 @@
       }
 
       // ===================================================================
-      // 8. EDITOR 3-KOLOM, AUTOSAVE & REVISI AI TERARAH
+      // 9. EDITOR 3-KOLOM, AUTOSAVE & REVISI AI TERARAH
       // ===================================================================
       function openDocumentInEditor(docId) {
         const doc = window.appState.documents.find((d) => d.id === docId);
@@ -2457,7 +2645,6 @@
         const pend = window.appState.pendingRevision;
         if (!doc || !pend) return;
 
-        // Simpan snapshot lama agar guru dapat memulihkan (Undo)
         doc.revision_history.unshift({
           id: generateId("rev"),
           timestamp: new Date().toISOString(),
@@ -2521,7 +2708,7 @@
       }
 
       // ===================================================================
-      // 9. LIVE PREVIEW (A4 / CETAK PDF) & EKSPOR WORD (.DOCX)
+      // 10. LIVE PREVIEW (A4 / CETAK PDF) & EKSPOR WORD (.DOCX) - TANPA WATERMARK
       // ===================================================================
       function renderPreviewHtml(doc) {
         const { identitas, identifikasi, desain_pembelajaran, pengalaman_belajar, asesmen_dan_tindak_lanjut } = doc.data;
@@ -2726,7 +2913,7 @@
           } = window.docx;
 
           const FONT = "Calibri";
-          const CONTENT_WIDTH = 9638; // A4 (11906) - 2 x margin 1134
+          const CONTENT_WIDTH = 9638;
           const THIN_BORDERS = {
             top: { style: BorderStyle.SINGLE, size: 4, color: "CBD5E1" },
             bottom: { style: BorderStyle.SINGLE, size: 4, color: "CBD5E1" },
@@ -2976,7 +3163,7 @@
           );
 
           const wordDoc = new Document({
-            creator: identitas.nama_penyusun || "Studio Modul Ajar PM",
+            creator: identitas.nama_penyusun || "Guru Penyusun",
             title: identitas.topik_materi || "Modul Ajar Pembelajaran Mendalam",
             sections: [{
               properties: {
@@ -3015,7 +3202,7 @@
       }
 
       // ===================================================================
-      // 10. EKSPOS GLOBAL & INISIALISASI
+      // 11. EKSPOS GLOBAL & INISIALISASI
       // ===================================================================
       window.showView = showView;
       window.switchTopModule = switchTopModule;
@@ -3023,6 +3210,8 @@
       window.openDocumentInEditor = openDocumentInEditor;
       window.duplicateDocument = duplicateDocument;
       window.deleteDocument = deleteDocument;
+      window.openAboutModal = openAboutModal;
+      window.closeAboutModal = closeAboutModal;
       window.openProfileModal = openProfileModal;
       window.closeProfileModal = closeProfileModal;
       window.resetProfileForm = resetProfileForm;
@@ -3050,10 +3239,15 @@
       window.closePreviewModal = closePreviewModal;
       window.exportCurrentDocToDocx = exportCurrentDocToDocx;
 
+      document.getElementById("modalAboutMejaGuru")?.addEventListener("click", (e) => {
+        if (e.target.id === "modalAboutMejaGuru") closeAboutModal();
+      });
+
       document.addEventListener("keydown", (e) => {
         if (e.key === "Escape") {
           closePreviewModal();
           closeProfileModal();
+          closeAboutModal();
         }
       });
 
@@ -3065,7 +3259,7 @@
     })();
   </script>
 
- <!-- Path root sejajar index.html -->
+  <!-- Path root sejajar index.html -->
   <script src="./attendance.js"></script>
   <script src="./curriculum.js"></script>
   <script src="./journal.js"></script>
