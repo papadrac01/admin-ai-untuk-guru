@@ -1,6 +1,7 @@
 import { GoogleGenAI, Type } from "@google/genai";
 
 const DEFAULT_REVISE_MODEL = "gemini-3.8-flash";
+const FALLBACK_MODEL = "gemini-3.5-flash-lite";
 const ALLOWED_MODELS = new Set([
   "gemini-3.8-flash",
   "gemini-3.5-flash-lite",
@@ -198,6 +199,42 @@ ATURAN REVISI TERARAH:
 3. Tetap patuhi standar Pembelajaran Mendalam Kemendikdasmen 2025 (3 Pengalaman Belajar: Memahami-Mengaplikasi-Merefleksi, 3 Prinsip: Berkesadaran-Bermakna-Menggembirakan, 8 Dimensi Profil Lulusan, tanpa menyisipkan URL eksternal, dan tanpa nama pribadi murid).
 4. Tuliskan "revision_summary" dalam 1-2 kalimat bahasa Indonesia yang menjelaskan secara spesifik apa saja yang diperbarui.`;
 
+function isRetryableError(error) {
+  const status = error?.status || error?.code || error?.response?.status;
+  const message = String(error?.message || "").toLowerCase();
+
+  return (
+    status === 503 ||
+    status === 429 ||
+    message.includes("503") ||
+    message.includes("429") ||
+    message.includes("unavailable") ||
+    message.includes("high demand")
+  );
+}
+
+async function generateWithFallback(ai, primaryModel, requestPayload) {
+  try {
+    const response = await ai.models.generateContent({
+      ...requestPayload,
+      model: primaryModel
+    });
+    return { response, modelUsed: primaryModel };
+  } catch (error) {
+    if (isRetryableError(error) && primaryModel !== FALLBACK_MODEL) {
+      console.warn(
+        `[Auto-Fallback] Model utama (${primaryModel}) gagal (${error?.message}). Mencoba ulang dengan ${FALLBACK_MODEL}...`
+      );
+      const fallbackResponse = await ai.models.generateContent({
+        ...requestPayload,
+        model: FALLBACK_MODEL
+      });
+      return { response: fallbackResponse, modelUsed: FALLBACK_MODEL };
+    }
+    throw error;
+  }
+}
+
 function parseRequestBody(req) {
   if (!req?.body) return { body: {}, error: null };
   if (typeof req.body === "string") {
@@ -332,6 +369,7 @@ export default async function handler(req, res) {
   }
 
   let selectedModel = DEFAULT_REVISE_MODEL;
+  let actualModelUsed = DEFAULT_REVISE_MODEL;
 
   try {
     const { body, error: bodyError } = parseRequestBody(req);
@@ -381,6 +419,7 @@ export default async function handler(req, res) {
 
     const requestedModel = typeof ai_model === "string" ? ai_model.trim() : "";
     selectedModel = ALLOWED_MODELS.has(requestedModel) ? requestedModel : DEFAULT_REVISE_MODEL;
+    actualModelUsed = selectedModel;
 
     const prompt = `KONTEKS MODUL AJAR:
 ${contextSummary}
@@ -398,8 +437,7 @@ Silakan hasilkan data revisi yang sudah disempurnakan sesuai skema JSON yang dit
     const ai = new GoogleGenAI({ apiKey });
 
     // Tanpa temperature, topP, atau topK sesuai spesifikasi Gemini 3.5+ / 3.8 / 4
-    const response = await ai.models.generateContent({
-      model: selectedModel,
+    const callResult = await generateWithFallback(ai, selectedModel, {
       contents: prompt,
       config: {
         systemInstruction: SYSTEM_INSTRUCTION,
@@ -408,9 +446,12 @@ Silakan hasilkan data revisi yang sudah disempurnakan sesuai skema JSON yang dit
       }
     });
 
+    const response = callResult.response;
+    actualModelUsed = callResult.modelUsed;
+
     const rawText = response.text;
     if (!rawText || !rawText.trim()) {
-      throw new Error(`Respons kosong dari model ${selectedModel} saat merevisi section.`);
+      throw new Error(`Respons kosong dari model ${actualModelUsed} saat merevisi section.`);
     }
 
     let parsed = null;
@@ -437,14 +478,14 @@ Silakan hasilkan data revisi yang sudah disempurnakan sesuai skema JSON yang dit
 
     return res.status(200).json({
       success: true,
-      model_used: selectedModel,
+      model_used: actualModelUsed,
       section_key: sectionKey,
       revision_summary: revisionSummary,
       revised_data: revisedData
     });
   } catch (error) {
     console.error("Error api/revise-section:", error);
-    const { statusCode, message } = getErrorInfo(error, selectedModel);
+    const { statusCode, message } = getErrorInfo(error, actualModelUsed);
     return res.status(statusCode).json({ success: false, error: message });
   }
 }
