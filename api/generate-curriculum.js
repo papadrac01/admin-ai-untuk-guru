@@ -2,6 +2,7 @@ import { GoogleGenAI, Type } from "@google/genai";
 
 const PROMPT_VERSION = "curriculum-km-2025-v1.0";
 const DEFAULT_MODEL = "gemini-3.8-flash";
+const FALLBACK_MODEL = "gemini-3.5-flash-lite";
 const ALLOWED_MODELS = new Set([
   "gemini-3.8-flash",
   "gemini-3.5-flash-lite",
@@ -106,6 +107,42 @@ const CURRICULUM_RESPONSE_SCHEMA = {
     "review_notes"
   ]
 };
+
+function isRetryableError(error) {
+  const status = error?.status || error?.code || error?.response?.status;
+  const message = String(error?.message || "").toLowerCase();
+
+  return (
+    status === 503 ||
+    status === 429 ||
+    message.includes("503") ||
+    message.includes("429") ||
+    message.includes("unavailable") ||
+    message.includes("high demand")
+  );
+}
+
+async function generateWithFallback(ai, primaryModel, requestPayload) {
+  try {
+    const response = await ai.models.generateContent({
+      ...requestPayload,
+      model: primaryModel
+    });
+    return { response, modelUsed: primaryModel };
+  } catch (error) {
+    if (isRetryableError(error) && primaryModel !== FALLBACK_MODEL) {
+      console.warn(
+        `[Auto-Fallback] Model utama (${primaryModel}) gagal (${error?.message}). Mencoba ulang dengan ${FALLBACK_MODEL}...`
+      );
+      const fallbackResponse = await ai.models.generateContent({
+        ...requestPayload,
+        model: FALLBACK_MODEL
+      });
+      return { response: fallbackResponse, modelUsed: FALLBACK_MODEL };
+    }
+    throw error;
+  }
+}
 
 function parseRequestBody(req) {
   if (!req?.body) return { body: {}, error: null };
@@ -312,6 +349,7 @@ export default async function handler(req, res) {
   }
 
   let selectedModel = DEFAULT_MODEL;
+  let actualModelUsed = DEFAULT_MODEL;
 
   try {
     const { body, error: bodyError } = parseRequestBody(req);
@@ -344,6 +382,7 @@ export default async function handler(req, res) {
 
     const requestedModel = typeof body?.ai_model === "string" ? body.ai_model.trim() : "";
     selectedModel = ALLOWED_MODELS.has(requestedModel) ? requestedModel : DEFAULT_MODEL;
+    actualModelUsed = selectedModel;
 
     const cpInstruction = teksCp
       ? `TEKS CP DARI GURU (pertahankan substansi & rapikan per elemen):\n"""\n${teksCp}\n"""`
@@ -370,8 +409,7 @@ PANDUAN KUANTITAS:
     const ai = new GoogleGenAI({ apiKey });
 
     // Tanpa temperature, topP, atau topK sesuai spesifikasi Gemini 3.8 Flash
-    const response = await ai.models.generateContent({
-      model: selectedModel,
+    const initialCall = await generateWithFallback(ai, selectedModel, {
       contents: userPrompt,
       config: {
         systemInstruction: SYSTEM_INSTRUCTION,
@@ -380,9 +418,12 @@ PANDUAN KUANTITAS:
       }
     });
 
+    const response = initialCall.response;
+    actualModelUsed = initialCall.modelUsed;
+
     const rawText = response.text;
     if (!rawText || !rawText.trim()) {
-      throw new Error(`Respons kosong dari model ${selectedModel}.`);
+      throw new Error(`Respons kosong dari model ${actualModelUsed}.`);
     }
 
     let parsedData = null;
@@ -401,8 +442,7 @@ PANDUAN KUANTITAS:
       const repairPrompt = `Output JSON sebelumnya gagal melewati pemeriksaan struktur dengan alasan: "${validationError}".
 Perbaiki JSON berikut agar 100% valid sesuai skema, memuat kedua semester (1 dan 2), dan memastikan setiap angka JP serta minggu efektif bernilai positif:\n\n${rawText}`;
 
-      const repairResponse = await ai.models.generateContent({
-        model: selectedModel,
+      const repairCall = await generateWithFallback(ai, actualModelUsed, {
         contents: repairPrompt,
         config: {
           systemInstruction: SYSTEM_INSTRUCTION,
@@ -411,9 +451,12 @@ Perbaiki JSON berikut agar 100% valid sesuai skema, memuat kedua semester (1 dan
         }
       });
 
+      const repairResponse = repairCall.response;
+      actualModelUsed = repairCall.modelUsed;
+
       const repairedText = repairResponse.text;
       if (!repairedText || !repairedText.trim()) {
-        throw new Error(`Respons perbaikan kosong dari model ${selectedModel}.`);
+        throw new Error(`Respons perbaikan kosong dari model ${actualModelUsed}.`);
       }
 
       try {
@@ -433,7 +476,7 @@ Perbaiki JSON berikut agar 100% valid sesuai skema, memuat kedua semester (1 dan
     return res.status(200).json({
       success: true,
       metadata: {
-        model_used: selectedModel,
+        model_used: actualModelUsed,
         generated_at: new Date().toISOString(),
         prompt_version: PROMPT_VERSION,
         target_minggu_sem1: mingguSem1,
@@ -447,7 +490,7 @@ Perbaiki JSON berikut agar 100% valid sesuai skema, memuat kedua semester (1 dan
     });
   } catch (error) {
     console.error("Error api/generate-curriculum:", error);
-    const { statusCode, message } = getErrorInfo(error, selectedModel);
+    const { statusCode, message } = getErrorInfo(error, actualModelUsed);
     return res.status(statusCode).json({ success: false, error: message });
   }
 }
