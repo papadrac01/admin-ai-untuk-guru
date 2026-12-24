@@ -682,6 +682,15 @@
     </header>
 
     <main class="max-w-4xl w-full mx-auto px-4 sm:px-6 py-6 flex-1 space-y-5">
+      <!-- Banner Sumber Kurikulum / Promes (muncul saat dibuka dari curriculum.js) -->
+      <div id="wizCurriculumBadge" class="hidden rounded-2xl border border-indigo-200 bg-indigo-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-indigo-900">
+        <div class="flex items-center gap-2">
+          <span class="px-2 py-0.5 rounded-full bg-indigo-600 text-white font-bold text-[10px]">PROMES</span>
+          <span>Terhubung ke Tujuan Pembelajaran: <strong id="wizCurriculumTpLabel">-</strong></span>
+        </div>
+        <button type="button" onclick="clearWizardCurriculumLink()" class="text-[11px] font-semibold text-indigo-700 hover:underline">Lepas tautan</button>
+      </div>
+
       <!-- Stepper 4 Langkah -->
       <nav id="wizStepIndicator" aria-label="Tahapan Wizard" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
         <button type="button" data-wiz-step="1" onclick="goToWizardStep(1)" class="wiz-step-btn rounded-xl border p-2.5 text-left transition bg-indigo-600 text-white border-indigo-700 shadow-sm">
@@ -703,6 +712,10 @@
       </nav>
 
       <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5">
+        <!-- Input tersembunyi untuk tautan Kurikulum (tp_id, tp_kode, split_pattern) -->
+        <input type="hidden" id="wizTpId" />
+        <input type="hidden" id="wizTpKode" />
+
         <!-- LANGKAH 1: IDENTITAS & ALOKASI WAKTU -->
         <section id="wizStep1" class="space-y-4">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
@@ -748,6 +761,10 @@
             <div>
               <label for="wizJpPerPertemuan" class="block text-xs font-bold text-slate-700 mb-1">Alokasi per Pertemuan</label>
               <input type="text" id="wizJpPerPertemuan" value="3 JP (3 x 35 menit)" placeholder="Contoh: 2 JP (2 x 35 menit)" class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div class="sm:col-span-2">
+              <label for="wizSplitPattern" class="block text-xs font-bold text-slate-700 mb-1">Pola Pembagian JP per Pertemuan (opsional, dari Promes)</label>
+              <input type="text" id="wizSplitPattern" placeholder="Contoh: 2+2 atau 3+2 (kosongkan jika merata per pertemuan)" class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
             </div>
             <div>
               <label for="wizTahunAjaran" class="block text-xs font-bold text-slate-700 mb-1">Tahun Ajaran</label>
@@ -1502,6 +1519,9 @@
             model_used: normalizedModel,
             generated_at: meta.generated_at || "",
             prompt_version: meta.prompt_version || "",
+            tp_id: String(meta.tp_id || doc.tp_id || ""),
+            tp_kode: String(meta.tp_kode || doc.tp_kode || ""),
+            split_pattern: String(meta.split_pattern || doc.split_pattern || ""),
             review_notes: Array.isArray(meta.review_notes) ? meta.review_notes.map(String) : []
           },
           revision_history: Array.isArray(doc.revision_history) ? doc.revision_history : [],
@@ -1671,7 +1691,7 @@
 
         const filtered = docs.filter((doc) => {
           const iden = doc.data.identitas;
-          const hay = `${iden.topik_materi} ${iden.mata_pelajaran} ${iden.fase_kelas} ${iden.satuan_pendidikan}`.toLowerCase();
+          const hay = `${iden.topik_materi} ${iden.mata_pelajaran} ${iden.fase_kelas} ${iden.satuan_pendidikan} ${doc.metadata?.tp_kode || ""}`.toLowerCase();
           const matchText = !query || hay.includes(query);
           const matchStatus = statusFilter === "ALL" || doc.status === statusFilter;
           return matchText && matchStatus;
@@ -1709,12 +1729,18 @@
                 : doc.status === "Edited"
                 ? "bg-indigo-50 text-indigo-700 border-indigo-200"
                 : "bg-slate-100 text-slate-600 border-slate-200";
+            const tpChip = doc.metadata?.tp_kode
+              ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 border border-violet-200">${escapeHtml(doc.metadata.tp_kode)}</span>`
+              : "";
 
             return `
               <article class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:shadow-md transition flex flex-col justify-between gap-4">
                 <div class="space-y-2.5">
-                  <div class="flex items-center justify-between gap-2">
-                    <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${badgeCls}">${escapeHtml(doc.status)}</span>
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-1.5">
+                      <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${badgeCls}">${escapeHtml(doc.status)}</span>
+                      ${tpChip}
+                    </div>
                     <span class="text-[11px] font-medium text-slate-500 truncate">${escapeHtml(iden.fase_kelas || "-")}</span>
                   </div>
                   <div>
@@ -1924,7 +1950,7 @@
       }
 
       // ===================================================================
-      // 8. GUIDED PLANNING WIZARD (4 LANGKAH) & PEMANGGILAN /api/generate
+      // 8. GUIDED PLANNING WIZARD (4 LANGKAH) & INTEGRASI KURIKULUM
       // ===================================================================
       function renderWizardDimensi() {
         const container = document.getElementById("wizDimensiContainer");
@@ -1942,6 +1968,17 @@
         document.querySelectorAll('input[name="wizDimensi"]').forEach((el) => {
           el.checked = false;
         });
+      }
+
+      function clearWizardCurriculumLink() {
+        const tpIdEl = document.getElementById("wizTpId");
+        const tpKodeEl = document.getElementById("wizTpKode");
+        const splitEl = document.getElementById("wizSplitPattern");
+        const badge = document.getElementById("wizCurriculumBadge");
+        if (tpIdEl) tpIdEl.value = "";
+        if (tpKodeEl) tpKodeEl.value = "";
+        if (splitEl) splitEl.value = "";
+        badge?.classList.add("hidden");
       }
 
       function populateWizardProfileSelect() {
@@ -1977,6 +2014,7 @@
       function startNewWizard() {
         renderWizardDimensi();
         populateWizardProfileSelect();
+        clearWizardCurriculumLink();
 
         document.getElementById("wizMapel").value = "";
         document.getElementById("wizFaseKelas").value = "";
@@ -2007,6 +2045,52 @@
         goToWizardStep(1);
       }
 
+      function openWizardFromCurriculum(payload = {}) {
+        startNewWizard();
+        if (payload.mataPelajaran || payload.mapel) {
+          document.getElementById("wizMapel").value = payload.mataPelajaran || payload.mapel;
+        }
+        if (payload.faseKelas || payload.fase_kelas) {
+          document.getElementById("wizFaseKelas").value = payload.faseKelas || payload.fase_kelas;
+        }
+        if (payload.topikMateri || payload.topik) {
+          document.getElementById("wizTopik").value = payload.topikMateri || payload.topik;
+        }
+        if (payload.jumlahPertemuan || payload.jumlah_pertemuan) {
+          const jml = Math.min(Math.max(parseInt(payload.jumlahPertemuan || payload.jumlah_pertemuan, 10) || 2, 1), 6);
+          document.getElementById("wizJumlahPertemuan").value = String(jml);
+        }
+        if (payload.jpPerPertemuan || payload.jp_per_pertemuan) {
+          document.getElementById("wizJpPerPertemuan").value = payload.jpPerPertemuan || payload.jp_per_pertemuan;
+        }
+        if (payload.splitPattern || payload.split_pattern) {
+          document.getElementById("wizSplitPattern").value = payload.splitPattern || payload.split_pattern;
+        }
+        if (payload.tahunAjaran || payload.tahun_ajaran) {
+          document.getElementById("wizTahunAjaran").value = payload.tahunAjaran || payload.tahun_ajaran;
+        }
+        if (payload.cpInput || payload.cp) {
+          document.getElementById("wizCpInput").value = payload.cpInput || payload.cp;
+        }
+        if (payload.tpInput || payload.tp) {
+          document.getElementById("wizTpInput").value = payload.tpInput || payload.tp;
+        }
+
+        const tpId = String(payload.tp_id || payload.tpId || "").trim();
+        const tpKode = String(payload.tp_kode || payload.tpKode || "").trim();
+        document.getElementById("wizTpId").value = tpId;
+        document.getElementById("wizTpKode").value = tpKode;
+
+        const badge = document.getElementById("wizCurriculumBadge");
+        const label = document.getElementById("wizCurriculumTpLabel");
+        if (badge && label && (tpId || tpKode)) {
+          label.textContent = [tpKode, payload.topikMateri || payload.topik || ""].filter(Boolean).join(" — ") || tpId;
+          badge.classList.remove("hidden");
+        }
+
+        showAppToast("Data TP dari Kurikulum/Promes berhasil dimuat ke Wizard.", "success");
+      }
+
       function showWizardError(msg) {
         const box = document.getElementById("wizErrorBox");
         if (!box) return;
@@ -2022,6 +2106,9 @@
         const dimensiDipilih = [...document.querySelectorAll('input[name="wizDimensi"]:checked')].map((el) => el.value);
         const jumlahPertemuan = Math.min(Math.max(parseInt(document.getElementById("wizJumlahPertemuan").value, 10) || 2, 1), 6);
         const jpPerPertemuan = document.getElementById("wizJpPerPertemuan").value.trim() || "3 JP (3 x 35 menit)";
+        const splitPattern = document.getElementById("wizSplitPattern")?.value.trim() || "";
+        const tpId = document.getElementById("wizTpId")?.value.trim() || "";
+        const tpKode = document.getElementById("wizTpKode")?.value.trim() || "";
         const aiModelRaw = document.getElementById("wizAiModel").value;
         const aiModel = ALLOWED_MODELS.has(aiModelRaw) ? aiModelRaw : DEFAULT_MODEL;
 
@@ -2032,7 +2119,12 @@
           topikMateri: document.getElementById("wizTopik").value.trim(),
           jumlahPertemuan,
           jpPerPertemuan,
-          alokasiWaktuGabungan: `${jumlahPertemuan} Pertemuan (${jpPerPertemuan})`,
+          splitPattern,
+          tpId,
+          tpKode,
+          alokasiWaktuGabungan: splitPattern
+            ? `${jumlahPertemuan} Pertemuan (Pola ${splitPattern} JP)`
+            : `${jumlahPertemuan} Pertemuan (${jpPerPertemuan})`,
           tahunAjaran: document.getElementById("wizTahunAjaran").value.trim() || "2026/2027",
           tempatTanggal: document.getElementById("wizTempatTanggal").value.trim() || `Jakarta, ${getTodayIndonesian()}`,
           namaPenyusun: document.getElementById("wizTeacherName").value.trim() || "Guru Penyusun",
@@ -2064,6 +2156,9 @@
           ["Prioritas Dimensi", w.dimensiDipilih.length > 0 ? w.dimensiDipilih.join(", ") : "Dipilih otomatis oleh AI (3–5 dimensi)"],
           ["Penyusun", `${w.namaPenyusun} (NIP. ${w.nipPenyusun})`]
         ];
+        if (w.tpKode || w.tpId) {
+          items.push(["Tautan TP Kurikulum", w.tpKode || w.tpId]);
+        }
         box.innerHTML = items
           .map(([k, v]) => `
             <div>
@@ -2155,7 +2250,13 @@
         const doc = normalizeDoc({
           id: generateId("doc"),
           status: "Draft",
-          metadata: { model_used: w.aiModel, review_notes: [] },
+          metadata: {
+            model_used: w.aiModel,
+            tp_id: w.tpId,
+            tp_kode: w.tpKode,
+            split_pattern: w.splitPattern,
+            review_notes: []
+          },
           data: {
             identitas: buildIdentitasFromWizard(w),
             identifikasi: {
@@ -2224,6 +2325,9 @@
               topikMateri: w.topikMateri,
               jumlahPertemuan: w.jumlahPertemuan,
               jpPerPertemuan: w.jpPerPertemuan,
+              splitPattern: w.splitPattern,
+              tp_id: w.tpId,
+              tp_kode: w.tpKode,
               modelPembelajaran: w.modelPembelajaran,
               cpInput: w.cpInput,
               tpInput: w.tpInput,
@@ -2259,6 +2363,9 @@
               model_used: json.metadata?.model_used || w.aiModel,
               generated_at: json.metadata?.generated_at || new Date().toISOString(),
               prompt_version: json.metadata?.prompt_version || "",
+              tp_id: w.tpId,
+              tp_kode: w.tpKode,
+              split_pattern: w.splitPattern,
               review_notes: Array.isArray(json.metadata?.review_notes) ? json.metadata.review_notes : []
             },
             revision_history: [],
@@ -2396,6 +2503,8 @@
           <div class="font-bold text-slate-800 text-[11px] uppercase tracking-wider mb-1">Informasi Draf</div>
           <div><span class="text-slate-400">Model:</span> <strong class="text-slate-700">${escapeHtml(doc.metadata.model_used)}</strong></div>
           <div><span class="text-slate-400">Pertemuan:</span> <strong class="text-slate-700">${doc.data.pengalaman_belajar.length} sesi</strong></div>
+          ${doc.metadata.tp_kode ? `<div><span class="text-slate-400">Kode TP:</span> <strong class="text-violet-700">${escapeHtml(doc.metadata.tp_kode)}</strong></div>` : ""}
+          ${doc.metadata.split_pattern ? `<div><span class="text-slate-400">Pola JP:</span> <strong class="text-slate-700">${escapeHtml(doc.metadata.split_pattern)}</strong></div>` : ""}
           <div><span class="text-slate-400">Diperbarui:</span> <strong class="text-slate-700">${escapeHtml(formatShortTimestamp(doc.updated_at))}</strong></div>
           ${doc.metadata.prompt_version ? `<div><span class="text-slate-400">Skema:</span> ${escapeHtml(doc.metadata.prompt_version)}</div>` : ""}`;
       }
@@ -3460,6 +3569,8 @@
       window.deleteProfile = deleteProfile;
       window.saveProfileForm = saveProfileForm;
       window.startNewWizard = startNewWizard;
+      window.openWizardFromCurriculum = openWizardFromCurriculum;
+      window.clearWizardCurriculumLink = clearWizardCurriculumLink;
       window.goToWizardStep = goToWizardStep;
       window.nextWizardStep = nextWizardStep;
       window.prevWizardStep = prevWizardStep;
