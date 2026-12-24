@@ -3,7 +3,7 @@
  * Terintegrasi dengan:
  * - attendance.js (window.getAttendanceSummaryByDate)
  * - curriculum.js (window.getCurriculumPlanByWeek & eduplan_curriculum_v1)
- * - Profil Guru/Kelas & Dokumen Modul Ajar (read-only)
+ * - Profil Guru/Kelas & Dokumen Modul Ajar (eduplan_documents, per pertemuan)
  * Tersimpan di localStorage key: eduplan_journal_v1
  * ========================================================================== */
 (() => {
@@ -64,6 +64,15 @@
     pts: { label: "PTS / STS", cls: "bg-amber-50 text-amber-900 border-amber-300" },
     pas: { label: "PAS / SAS", cls: "bg-orange-50 text-orange-900 border-orange-300" },
     libur: { label: "Libur / MPLS / Kegiatan", cls: "bg-rose-50 text-rose-800 border-rose-200" }
+  };
+
+  const QUICK_SPLIT_PATTERNS = {
+    "2+3": [2, 3],
+    "3+2": [3, 2],
+    "3+3": [3, 3],
+    "2+2": [2, 2],
+    "2+2+2": [2, 2, 2],
+    "2+2+1": [2, 2, 1]
   };
 
   const nowDate = new Date();
@@ -157,6 +166,15 @@
     const match = String(tahunAjaran || DEFAULT_TAHUN_AJARAN).match(/(\d{4})/);
     const yr = match ? parseInt(match[1], 10) : nowDate.getFullYear();
     return Number.isFinite(yr) && yr >= 2020 && yr <= 2045 ? yr : nowDate.getFullYear();
+  }
+
+  function parseJpNumber(text, fallback = 2) {
+    const m = String(text ?? "").match(/(\d+)\s*jp/i) || String(text ?? "").match(/^(\d+)/);
+    if (m) {
+      const n = parseInt(m[1], 10);
+      if (Number.isFinite(n) && n > 0 && n <= 20) return n;
+    }
+    return fallback;
   }
 
   function safeReadJSON(key, fallback) {
@@ -551,11 +569,63 @@
         const id = String(d.id || d.doc_id || "").trim();
         const ident = d.data?.identitas || d.identitas || d.meta || d;
         const mapel = String(ident.mata_pelajaran || d.mata_pelajaran || d.mapel || "").trim();
-        const topik = String(ident.materi_pokok || ident.topik || d.topik || d.materi || "").trim();
+        const topik = String(ident.topik_materi || ident.materi_pokok || ident.topik || d.topik || d.materi || "").trim();
         const judul = String(d.title || d.judul || (mapel && topik ? `${mapel} — ${topik}` : topik || mapel || "Modul Ajar")).trim();
-        return { id, label: judul, mapel, topik };
+        const tpId = String(d.tp_id || d.metadata?.tp_id || ident.tp_id || "").trim();
+        const tpKode = String(d.tp_kode || d.kode_tp || d.metadata?.tp_kode || ident.tp_kode || "").trim();
+        const meetings = Array.isArray(d.data?.pengalaman_belajar) ? d.data.pengalaman_belajar : [];
+        return { id, label: judul, mapel, topik, tp_id: tpId, tp_kode: tpKode, meetings };
       })
       .filter((d) => d.id);
+  }
+
+  function findMatchingModulDoc(modulDocs, { modul_doc_id = "", tp_id = "", kode_tp = "", mata_pelajaran = "", materi_pokok = "" }) {
+    if (modul_doc_id) {
+      const byId = modulDocs.find((d) => d.id === modul_doc_id);
+      if (byId) return byId;
+    }
+    if (tp_id) {
+      const byTpId = modulDocs.find((d) => d.tp_id && d.tp_id === tp_id);
+      if (byTpId) return byTpId;
+    }
+    if (kode_tp) {
+      const normKode = kode_tp.trim().toLowerCase();
+      const normMapel = String(mata_pelajaran || "").trim().toLowerCase();
+      const byKode = modulDocs.find((d) => {
+        const dKode = String(d.tp_kode || "").trim().toLowerCase();
+        const dMapel = String(d.mapel || "").trim().toLowerCase();
+        if (!dKode || dKode !== normKode) return false;
+        return !normMapel || !dMapel || dMapel === normMapel;
+      });
+      if (byKode) return byKode;
+    }
+    if (mata_pelajaran && materi_pokok) {
+      const normMapel = mata_pelajaran.trim().toLowerCase();
+      const normMateri = materi_pokok.trim().toLowerCase();
+      const byTitle = modulDocs.find((d) => {
+        return d.mapel.toLowerCase() === normMapel && d.topik.toLowerCase() === normMateri;
+      });
+      if (byTitle) return byTitle;
+    }
+    return null;
+  }
+
+  function formatMeetingActivityText(meeting) {
+    if (!meeting) return "";
+    const parts = [];
+    if (meeting.tujuan_pertemuan && meeting.tujuan_pertemuan.trim()) {
+      parts.push(`Tujuan: ${meeting.tujuan_pertemuan.trim()}`);
+    }
+    if (meeting.kegiatan_awal && meeting.kegiatan_awal.trim()) {
+      parts.push(`Awal: ${meeting.kegiatan_awal.trim()}`);
+    }
+    if (meeting.kegiatan_inti && meeting.kegiatan_inti.trim()) {
+      parts.push(`Inti (Memahami–Mengaplikasi–Merefleksi): ${meeting.kegiatan_inti.trim()}`);
+    }
+    if (meeting.kegiatan_penutup && meeting.kegiatan_penutup.trim()) {
+      parts.push(`Penutup: ${meeting.kegiatan_penutup.trim()}`);
+    }
+    return parts.join("\n\n");
   }
 
   // =========================================================================
@@ -567,12 +637,14 @@
       return {
         version: 1,
         activeClassId: "",
+        weeklySplits: {},
         entries: {}
       };
     }
     return {
       version: 1,
       activeClassId: String(raw.activeClassId || ""),
+      weeklySplits: raw.weeklySplits && typeof raw.weeklySplits === "object" ? raw.weeklySplits : {},
       entries: raw.entries && typeof raw.entries === "object" ? raw.entries : {}
     };
   }
@@ -613,13 +685,60 @@
     return store.activeClassId;
   }
 
+  function getSplitKey(classId, yearMonth, weekIdx, subjectName, kodeTp) {
+    const s = String(subjectName || "").trim().toLowerCase();
+    const k = String(kodeTp || "").trim().toLowerCase();
+    return `${classId}__${yearMonth}__W${weekIdx}__${s}__${k}`;
+  }
+
+  function getWeeklySplitPattern(classId, yearMonth, weekIdx, subjectName, kodeTp) {
+    const key = getSplitKey(classId, yearMonth, weekIdx, subjectName, kodeTp);
+    const arr = store.weeklySplits?.[key];
+    return Array.isArray(arr) && arr.length > 0 ? arr : null;
+  }
+
+  function setWeeklySplitPattern(classId, yearMonth, weekIdx, subjectName, kodeTp, jpArray) {
+    if (!store.weeklySplits || typeof store.weeklySplits !== "object") store.weeklySplits = {};
+    const key = getSplitKey(classId, yearMonth, weekIdx, subjectName, kodeTp);
+    store.weeklySplits[key] = jpArray;
+    saveStoreNow();
+  }
+
+  function getWeeklyProgressForTp(classId, yearMonth, weekIdx, subjectName, kodeTp) {
+    const targetSubj = String(subjectName || "").trim().toLowerCase();
+    const targetKode = String(kodeTp || "").trim().toLowerCase();
+    const map = store.entries?.[classId] || {};
+    let recordedJp = 0;
+    const completedMeetings = new Set();
+
+    Object.values(map).forEach((e) => {
+      if (!e || !e.date) return;
+      const eYm = String(e.date).slice(0, 7);
+      const eWeek = e.week_override || estimateWeekIndexForDate(e.date, classId);
+      if (eYm !== yearMonth || Number(eWeek) !== Number(weekIdx)) return;
+
+      (e.sessions || []).forEach((s) => {
+        const sSubj = String(s.mata_pelajaran || "").trim().toLowerCase();
+        const sKode = String(s.kode_tp || "").trim().toLowerCase();
+        if (targetSubj && sSubj !== targetSubj) return;
+        if (targetKode && sKode !== targetKode) return;
+        recordedJp += Math.max(0, Number(s.alokasi_jp) || 0);
+        if (Number(s.pertemuan_ke) > 0) completedMeetings.add(Number(s.pertemuan_ke));
+      });
+    });
+
+    return { recordedJp, completedMeetings: [...completedMeetings].sort((a, b) => a - b) };
+  }
+
   function createEmptySession(prefill = {}) {
     return {
       id: genId("ses"),
       jam_ke: String(prefill.jam_ke || "").trim(),
+      pertemuan_ke: Number(prefill.pertemuan_ke) || 1,
       alokasi_jp: Math.max(0, Number(prefill.alokasi_jp) || 2),
       subject_id: String(prefill.subject_id || "").trim(),
       mata_pelajaran: String(prefill.mata_pelajaran || "").trim(),
+      tp_id: String(prefill.tp_id || "").trim(),
       kode_tp: String(prefill.kode_tp || "").trim(),
       materi_pokok: String(prefill.materi_pokok || "").trim(),
       tujuan_pembelajaran: String(prefill.tujuan_pembelajaran || "").trim(),
@@ -839,7 +958,7 @@
           <div>
             <div class="flex items-center gap-2">
               <span class="bg-amber-600 text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full">TAHAP 3</span>
-              <span class="text-xs font-medium text-slate-500">Sinkron Promes, Modul Ajar &amp; Rekap Absensi (100% Lokal)</span>
+              <span class="text-xs font-medium text-slate-500">Sinkron Promes, Modul Ajar (Per Pertemuan) &amp; Rekap Absensi</span>
             </div>
             <h1 class="text-xl font-bold text-slate-900 mt-0.5">Jurnal Harian Guru</h1>
           </div>
@@ -930,7 +1049,7 @@
   }
 
   // =========================================================================
-  // 6. SUB-TAB 1: INPUT JURNAL HARIAN (MULTI-SESI)
+  // 6. SUB-TAB 1: INPUT JURNAL HARIAN (PER PERTEMUAN + PELACAKAN SISA JP)
   // =========================================================================
   function renderInputTab(root) {
     const classId = getActiveClassId();
@@ -986,21 +1105,61 @@
       }
       return `
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
-          ${plan.plans.map((p, i) => `
-            <div class="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3 flex flex-col justify-between gap-2">
-              <div class="space-y-0.5">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="text-[11px] font-extrabold text-indigo-800">${escapeHtml(p.mata_pelajaran)}</span>
-                  <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white border border-indigo-200 text-indigo-700">${escapeHtml(p.kode_tp)} &bull; ${escapeHtml(p.jp_minggu_ini)} JP</span>
+          ${plan.plans.map((p, i) => {
+            const matchedDoc = findMatchingModulDoc(modulDocs, {
+              tp_id: p.tp_id,
+              kode_tp: p.kode_tp,
+              mata_pelajaran: p.mata_pelajaran,
+              materi_pokok: p.materi_pokok
+            });
+            const prog = getWeeklyProgressForTp(classId, plan.year_month, plan.week_index, p.mata_pelajaran, p.kode_tp);
+            const totalWeekJp = Math.max(0, Number(p.jp_minggu_ini) || 0);
+            const sisaJp = Math.max(0, totalWeekJp - prog.recordedJp);
+            const pct = totalWeekJp > 0 ? Math.min(100, Math.round((prog.recordedJp / totalWeekJp) * 100)) : 0;
+            const splitPattern = getWeeklySplitPattern(classId, plan.year_month, plan.week_index, p.mata_pelajaran, p.kode_tp);
+
+            return `
+              <div class="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3 flex flex-col justify-between gap-2.5">
+                <div class="space-y-1">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-[11px] font-extrabold text-indigo-800">${escapeHtml(p.mata_pelajaran)}</span>
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white border border-indigo-200 text-indigo-700">${escapeHtml(p.kode_tp)} &bull; ${totalWeekJp} JP/mgg</span>
+                  </div>
+                  <div class="text-xs font-semibold text-slate-900">${escapeHtml(p.materi_pokok)}</div>
+                  <div class="text-[11px] text-slate-600 line-clamp-2">${escapeHtml(p.tujuan_pembelajaran)}</div>
+
+                  <!-- Status Modul Ajar & Progres Sisa JP Mingguan -->
+                  <div class="pt-1.5 space-y-1">
+                    <div class="flex items-center justify-between text-[10px] font-semibold">
+                      <span class="${matchedDoc ? "text-emerald-700" : "text-amber-700"}">
+                        ${matchedDoc ? `✓ Modul: ${matchedDoc.meetings.length} Pertemuan` : "⚠ Modul Ajar belum dibuat"}
+                      </span>
+                      <span class="${sisaJp === 0 && totalWeekJp > 0 ? "text-emerald-700 font-bold" : "text-indigo-800 font-bold"}">
+                        ${prog.recordedJp} / ${totalWeekJp} JP (Sisa ${sisaJp} JP)
+                      </span>
+                    </div>
+                    <div class="w-full h-1.5 rounded-full bg-white border border-indigo-100 overflow-hidden">
+                      <div class="h-full ${sisaJp === 0 && totalWeekJp > 0 ? "bg-emerald-500" : "bg-indigo-600"}" style="width: ${pct}%"></div>
+                    </div>
+                    ${splitPattern && !matchedDoc ? `<div class="text-[10px] text-slate-500">Pola minggu ini: <strong>${splitPattern.map((jp, idx) => `P${idx + 1} (${jp} JP)`).join(" + ")}</strong></div>` : ""}
+                  </div>
                 </div>
-                <div class="text-xs font-semibold text-slate-900">${escapeHtml(p.materi_pokok)}</div>
-                <div class="text-[11px] text-slate-600 line-clamp-2">${escapeHtml(p.tujuan_pembelajaran)}</div>
-              </div>
-              <button type="button" data-jrn-add-plan="${i}" class="w-full py-1.5 px-2.5 rounded-lg bg-indigo-600 text-white text-[11px] font-bold hover:bg-indigo-700 transition">
-                + Masukkan ke Sesi
-              </button>
-            </div>
-          `).join("")}
+
+                <div class="space-y-1.5">
+                  ${!matchedDoc ? `
+                  <div class="flex flex-wrap items-center gap-1">
+                    <span class="text-[10px] font-bold text-slate-500 mr-0.5">Pecah:</span>
+                    ${Object.keys(QUICK_SPLIT_PATTERNS).map((key) => `
+                      <button type="button" data-jrn-split-plan="${i}" data-split-key="${key}" class="px-1.5 py-0.5 rounded bg-white border border-slate-300 text-[10px] font-bold text-slate-700 hover:bg-amber-50 hover:border-amber-400 transition">
+                        ${key}
+                      </button>`).join("")}
+                  </div>` : ""}
+                  <button type="button" data-jrn-add-plan="${i}" class="w-full py-1.5 px-2.5 rounded-lg bg-indigo-600 text-white text-[11px] font-bold hover:bg-indigo-700 transition">
+                    + Masukkan Pertemuan ke Sesi
+                  </button>
+                </div>
+              </div>`;
+          }).join("")}
         </div>`;
     })();
 
@@ -1027,6 +1186,7 @@
         allTpChoices.push({
           subject_id: subj.id,
           mata_pelajaran: subj.mata_pelajaran,
+          tp_id: tp.id || "",
           kode_tp: tp.kode_tp,
           materi_pokok: tp.materi_pokok,
           tujuan_pembelajaran: tp.tujuan_pembelajaran,
@@ -1041,13 +1201,59 @@
     const sessionsHtml = entry.sessions.length > 0
       ? entry.sessions.map((ses, idx) => {
           const achMeta = ACHIEVEMENT_META[ses.ketercapaian] || ACHIEVEMENT_META.tercapai;
-          const canOpenModul = Boolean(ses.modul_doc_id && (typeof window.openDocumentInEditor === "function" || typeof window.openEditor === "function" || typeof window.editDocument === "function"));
+          const matchedDoc = findMatchingModulDoc(modulDocs, {
+            modul_doc_id: ses.modul_doc_id,
+            tp_id: ses.tp_id,
+            kode_tp: ses.kode_tp,
+            mata_pelajaran: ses.mata_pelajaran,
+            materi_pokok: ses.materi_pokok
+          });
+          const canOpenModul = Boolean((ses.modul_doc_id || matchedDoc?.id) && (typeof window.openDocumentInEditor === "function" || typeof window.openEditor === "function" || typeof window.editDocument === "function"));
+
+          // Cari rencana Promes minggu ini untuk indikator sisa JP
+          const matchedWeekPlan = (plan.plans || []).find((p) => {
+            const sameSubj = String(p.mata_pelajaran || "").trim().toLowerCase() === String(ses.mata_pelajaran || "").trim().toLowerCase();
+            const sameKode = !ses.kode_tp || String(p.kode_tp || "").trim().toLowerCase() === String(ses.kode_tp || "").trim().toLowerCase();
+            return sameSubj && sameKode;
+          });
+          const splitPattern = getWeeklySplitPattern(classId, plan.year_month, plan.week_index, ses.mata_pelajaran, ses.kode_tp);
+          const weeklyProg = ses.mata_pelajaran
+            ? getWeeklyProgressForTp(classId, plan.year_month, plan.week_index, ses.mata_pelajaran, ses.kode_tp)
+            : null;
+          const weekTotalJp = matchedWeekPlan ? Number(matchedWeekPlan.jp_minggu_ini) || 0 : 0;
+
+          // Susun opsi dropdown Pilih Pertemuan
+          let meetingOptionsHtml = "";
+          if (matchedDoc && matchedDoc.meetings.length > 0) {
+            meetingOptionsHtml = matchedDoc.meetings.map((m, mi) => {
+              const pNo = Number(m.pertemuan_ke) || (mi + 1);
+              const mJp = parseJpNumber(m.alokasi_waktu, 2);
+              const done = weeklyProg?.completedMeetings?.includes(pNo);
+              return `<option value="${pNo}" ${Number(ses.pertemuan_ke) === pNo ? "selected" : ""}>Pertemuan ${pNo} (${mJp} JP)${done ? " ✓" : ""}</option>`;
+            }).join("");
+          } else if (splitPattern && splitPattern.length > 0) {
+            meetingOptionsHtml = splitPattern.map((jpVal, mi) => {
+              const pNo = mi + 1;
+              const done = weeklyProg?.completedMeetings?.includes(pNo);
+              return `<option value="${pNo}" ${Number(ses.pertemuan_ke) === pNo ? "selected" : ""}>Pertemuan ${pNo} (${jpVal} JP)${done ? " ✓" : ""}</option>`;
+            }).join("");
+          } else {
+            meetingOptionsHtml = [1, 2, 3, 4, 5, 6].map((pNo) => {
+              const done = weeklyProg?.completedMeetings?.includes(pNo);
+              return `<option value="${pNo}" ${Number(ses.pertemuan_ke) === pNo ? "selected" : ""}>Pertemuan ${pNo}${done ? " ✓" : ""}</option>`;
+            }).join("");
+          }
+
           return `
             <article class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3" data-ses-card="${idx}">
               <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
-                <div class="flex items-center gap-2">
+                <div class="flex flex-wrap items-center gap-2">
                   <span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[11px] font-extrabold">Sesi ${idx + 1}</span>
                   <span class="text-xs font-bold px-2 py-0.5 rounded-full border ${achMeta.badgeCls}" data-ses-badge="${idx}">${escapeHtml(achMeta.label)}</span>
+                  ${weekTotalJp > 0 && weeklyProg ? `
+                    <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full border ${weeklyProg.recordedJp >= weekTotalJp ? "bg-emerald-50 text-emerald-800 border-emerald-200" : "bg-indigo-50 text-indigo-800 border-indigo-200"}">
+                      Progres minggu ini: ${weeklyProg.recordedJp} / ${weekTotalJp} JP (Sisa ${Math.max(0, weekTotalJp - weeklyProg.recordedJp)} JP)
+                    </span>` : ""}
                 </div>
                 <div class="flex flex-wrap items-center gap-1.5">
                   <button type="button" data-ses-action="up" data-idx="${idx}" ${idx === 0 ? "disabled" : ""} class="px-2 py-1 rounded-lg border border-slate-300 text-[11px] font-bold hover:bg-slate-100 disabled:opacity-40">&uarr;</button>
@@ -1066,7 +1272,35 @@
                 </select>
               </div>` : ""}
 
-              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+              <!-- BARIS KONTROL PERTEMUAN & ALOKASI JP HARI INI + FALLBACK PECAH MINGGU -->
+              <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 bg-indigo-50/50 border border-indigo-100 rounded-xl px-3 py-2.5">
+                <div class="flex flex-wrap items-center gap-2.5">
+                  <div class="flex items-center gap-1.5">
+                    <label class="text-[11px] font-bold text-indigo-900 whitespace-nowrap">Pilih Pertemuan:</label>
+                    <select data-ses-idx="${idx}" data-ses-field="pertemuan_ke" class="rounded-lg border border-indigo-300 bg-white px-2.5 py-1 text-xs font-bold text-indigo-900 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                      ${meetingOptionsHtml}
+                    </select>
+                  </div>
+                  <div class="flex items-center gap-1.5">
+                    <label class="text-[11px] font-bold text-indigo-900 whitespace-nowrap">Alokasi JP Hari Ini:</label>
+                    <input type="number" min="1" max="12" data-ses-idx="${idx}" data-ses-field="alokasi_jp" value="${escapeHtml(ses.alokasi_jp)}" class="w-16 rounded-lg border border-indigo-300 bg-white px-2 py-1 text-xs font-extrabold text-center text-indigo-900 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                    <span class="text-[11px] font-bold text-indigo-800">JP</span>
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-1.5">
+                  ${matchedDoc
+                    ? `<span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">Tersambung Modul: ${escapeHtml(matchedDoc.meetings.length)} pertemuan</span>`
+                    : `
+                      <span class="text-[10px] font-bold text-amber-800">Pecah Minggu Ini:</span>
+                      <button type="button" data-ses-split="${idx}" data-split-key="2+3" class="px-2 py-0.5 rounded bg-white border border-amber-300 text-[10px] font-bold text-amber-900 hover:bg-amber-50">2+3 JP</button>
+                      <button type="button" data-ses-split="${idx}" data-split-key="3+3" class="px-2 py-0.5 rounded bg-white border border-amber-300 text-[10px] font-bold text-amber-900 hover:bg-amber-50">3+3 JP</button>
+                      <button type="button" data-ses-split="${idx}" data-split-key="2+2+2" class="px-2 py-0.5 rounded bg-white border border-amber-300 text-[10px] font-bold text-amber-900 hover:bg-amber-50">2+2+2 JP</button>
+                    `}
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                 <div>
                   <label class="block text-[11px] font-bold text-slate-600 mb-1">Jam Ke- / Waktu</label>
                   <input type="text" data-ses-idx="${idx}" data-ses-field="jam_ke" value="${escapeHtml(ses.jam_ke)}" placeholder="mis. 1-2 (07.00-08.10)" class="w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-amber-500" />
@@ -1078,10 +1312,6 @@
                 <div>
                   <label class="block text-[11px] font-bold text-slate-600 mb-1">Kode TP</label>
                   <input type="text" data-ses-idx="${idx}" data-ses-field="kode_tp" value="${escapeHtml(ses.kode_tp)}" placeholder="mis. TP 1.1" class="w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-bold text-indigo-800 focus:outline-none focus:ring-2 focus:ring-amber-500" />
-                </div>
-                <div>
-                  <label class="block text-[11px] font-bold text-slate-600 mb-1">Alokasi JP</label>
-                  <input type="number" min="0" max="20" data-ses-idx="${idx}" data-ses-field="alokasi_jp" value="${escapeHtml(ses.alokasi_jp)}" class="w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-bold text-center focus:outline-none focus:ring-2 focus:ring-amber-500" />
                 </div>
                 <div>
                   <label class="block text-[11px] font-bold text-slate-600 mb-1">Ketercapaian</label>
@@ -1106,17 +1336,20 @@
 
               ${modulDocs.length > 0 ? `
               <div class="flex flex-col sm:flex-row sm:items-center gap-2">
-                <label class="text-[11px] font-bold text-slate-600 whitespace-nowrap">Tautkan Modul Ajar (Opsional):</label>
+                <label class="text-[11px] font-bold text-slate-600 whitespace-nowrap">Tautkan Modul Ajar:</label>
                 <select data-ses-idx="${idx}" data-ses-field="modul_doc_id" class="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-amber-500">
-                  <option value="">-- Tidak ditautkan --</option>
-                  ${modulDocs.map((d) => `<option value="${escapeHtml(d.id)}" ${ses.modul_doc_id === d.id ? "selected" : ""}>${escapeHtml(d.label)}</option>`).join("")}
+                  <option value="">-- Otomatis / Tidak ditautkan --</option>
+                  ${modulDocs.map((d) => `<option value="${escapeHtml(d.id)}" ${(ses.modul_doc_id || matchedDoc?.id) === d.id ? "selected" : ""}>${escapeHtml(d.label)}${d.tp_kode ? ` [${escapeHtml(d.tp_kode)}]` : ""}</option>`).join("")}
                 </select>
-                ${canOpenModul ? `<button type="button" data-ses-action="open-modul" data-doc-id="${escapeHtml(ses.modul_doc_id)}" class="px-3 py-1.5 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-800 text-[11px] font-bold hover:bg-indigo-100">Buka Modul &rarr;</button>` : ""}
+                ${canOpenModul ? `<button type="button" data-ses-action="open-modul" data-doc-id="${escapeHtml(ses.modul_doc_id || matchedDoc?.id || "")}" class="px-3 py-1.5 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-800 text-[11px] font-bold hover:bg-indigo-100">Buka Modul &rarr;</button>` : ""}
               </div>` : ""}
 
               <div>
-                <label class="block text-[11px] font-bold text-slate-600 mb-1">Ringkasan Kegiatan Pembelajaran</label>
-                <textarea data-ses-idx="${idx}" data-ses-field="kegiatan" rows="3" placeholder="Tuliskan inti pelaksanaan pembelajaran (pendahuluan, kegiatan inti, asesmen singkat, penutup)..." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs leading-relaxed focus:outline-none focus:ring-2 focus:ring-amber-500">${escapeHtml(ses.kegiatan)}</textarea>
+                <div class="flex items-center justify-between mb-1">
+                  <label class="block text-[11px] font-bold text-slate-600">Ringkasan Kegiatan Pembelajaran (Awal, Inti &amp; Penutup)</label>
+                  ${matchedDoc ? `<button type="button" data-ses-action="sync-meeting" data-idx="${idx}" class="text-[11px] font-bold text-indigo-700 hover:underline">↻ Tarik Ulang dari Pertemuan ${escapeHtml(ses.pertemuan_ke)}</button>` : ""}
+                </div>
+                <textarea data-ses-idx="${idx}" data-ses-field="kegiatan" rows="4" placeholder="Otomatis terisi saat memilih Pertemuan dari Modul Ajar (Awal, Inti: Memahami–Mengaplikasi–Merefleksi, & Penutup)..." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs leading-relaxed focus:outline-none focus:ring-2 focus:ring-amber-500">${escapeHtml(ses.kegiatan)}</textarea>
               </div>
 
               <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
@@ -1134,7 +1367,7 @@
       : `
         <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center space-y-2">
           <div class="text-sm font-bold text-slate-700">Belum ada sesi mengajar pada ${escapeHtml(formatDateID(dateStr, true))}</div>
-          <p class="text-xs text-slate-500">Klik <strong>+ Masukkan ke Sesi</strong> pada kartu Saran Promes di atas, atau klik tombol <strong>+ Tambah Sesi Manual</strong> di bawah.</p>
+          <p class="text-xs text-slate-500">Klik <strong>+ Masukkan Pertemuan ke Sesi</strong> pada kartu Saran Promes di atas, atau klik tombol <strong>+ Tambah Sesi Manual</strong> di bawah.</p>
         </div>`;
 
     root.innerHTML = `
@@ -1243,7 +1476,7 @@
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 class="text-sm font-bold text-slate-900">Saran Rencana Minggu Ini (${escapeHtml(plan.month_name || "")} · Minggu ke-${plan.week_index})</h2>
-            <p class="text-[11px] text-slate-500">Ditarik otomatis dari Kalender Akademik &amp; Promes Kurikulum.</p>
+            <p class="text-[11px] text-slate-500">Ditarik dari Promes Kurikulum &amp; dipecah otomatis per pertemuan sesuai Modul Ajar atau tombol <strong>Pecah</strong>.</p>
           </div>
           ${plan.is_effective && Array.isArray(plan.plans) && plan.plans.length > 0 ? `
           <button type="button" id="jrnAddAllPlansBtn" class="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 transition">
@@ -1277,6 +1510,58 @@
       uiState.selectedDate = newIso;
       uiState.showLocalAbsentDetails = false;
       renderInputTab(root);
+    };
+
+    const addPlanSession = (p) => {
+      if (!p) return;
+      const ed = ensureEntryForEdit(classId, dateStr);
+      const matchedDoc = findMatchingModulDoc(modulDocs, {
+        tp_id: p.tp_id,
+        kode_tp: p.kode_tp,
+        mata_pelajaran: p.mata_pelajaran,
+        materi_pokok: p.materi_pokok
+      });
+      const prog = getWeeklyProgressForTp(classId, plan.year_month, plan.week_index, p.mata_pelajaran, p.kode_tp);
+      const splitPattern = getWeeklySplitPattern(classId, plan.year_month, plan.week_index, p.mata_pelajaran, p.kode_tp);
+
+      let nextPertemuan = 1;
+      let jpHariIni = Math.min(Number(p.jp_minggu_ini) || 2, 3);
+      let kegiatanText = "";
+
+      if (matchedDoc && matchedDoc.meetings.length > 0) {
+        const nextMeeting = matchedDoc.meetings.find((m, mi) => {
+          const pNo = Number(m.pertemuan_ke) || (mi + 1);
+          return !prog.completedMeetings.includes(pNo);
+        }) || matchedDoc.meetings[0];
+
+        nextPertemuan = Number(nextMeeting.pertemuan_ke) || 1;
+        jpHariIni = parseJpNumber(nextMeeting.alokasi_waktu, jpHariIni);
+        kegiatanText = formatMeetingActivityText(nextMeeting);
+      } else if (splitPattern && splitPattern.length > 0) {
+        const idx = splitPattern.findIndex((_, mi) => !prog.completedMeetings.includes(mi + 1));
+        const chosenIdx = idx >= 0 ? idx : 0;
+        nextPertemuan = chosenIdx + 1;
+        jpHariIni = Number(splitPattern[chosenIdx]) || jpHariIni;
+      }
+
+      ed.sessions.push(createEmptySession({
+        subject_id: p.subject_id,
+        mata_pelajaran: p.mata_pelajaran,
+        tp_id: p.tp_id || "",
+        kode_tp: p.kode_tp,
+        materi_pokok: p.materi_pokok,
+        tujuan_pembelajaran: p.tujuan_pembelajaran,
+        modul_doc_id: matchedDoc ? matchedDoc.id : "",
+        pertemuan_ke: nextPertemuan,
+        alokasi_jp: jpHariIni,
+        kegiatan: kegiatanText
+      }));
+      touchEntrySaved(ed);
+      saveStoreNow();
+      showToast(
+        `${p.mata_pelajaran} (${p.kode_tp}) — Pertemuan ${nextPertemuan} (${jpHariIni} JP) ditambahkan.`,
+        "success"
+      );
     };
 
     root.querySelector("#jrnDateInput")?.addEventListener("change", (e) => changeDate(e.target.value));
@@ -1387,42 +1672,29 @@
       });
     });
 
+    root.querySelectorAll("[data-jrn-split-plan]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = parseInt(btn.dataset.jrnSplitPlan, 10);
+        const splitKey = btn.dataset.splitKey;
+        const p = plan.plans?.[idx];
+        const arr = QUICK_SPLIT_PATTERNS[splitKey];
+        if (!p || !arr) return;
+        setWeeklySplitPattern(classId, plan.year_month, plan.week_index, p.mata_pelajaran, p.kode_tp, arr);
+        showToast(`Pola minggu ${p.mata_pelajaran} disetel: ${arr.join(" + ")} JP.`, "success");
+        renderInputTab(root);
+      });
+    });
+
     root.querySelectorAll("[data-jrn-add-plan]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const idx = parseInt(btn.dataset.jrnAddPlan, 10);
-        const p = plan.plans?.[idx];
-        if (!p) return;
-        const ed = ensureEntryForEdit(classId, dateStr);
-        ed.sessions.push(createEmptySession({
-          subject_id: p.subject_id,
-          mata_pelajaran: p.mata_pelajaran,
-          kode_tp: p.kode_tp,
-          materi_pokok: p.materi_pokok,
-          tujuan_pembelajaran: p.tujuan_pembelajaran,
-          alokasi_jp: p.jp_minggu_ini
-        }));
-        touchEntrySaved(ed);
-        saveStoreNow();
-        showToast(`${p.mata_pelajaran} (${p.kode_tp}) ditambahkan ke Sesi ${ed.sessions.length}.`, "success");
+        addPlanSession(plan.plans?.[idx]);
         renderInputTab(root);
       });
     });
 
     root.querySelector("#jrnAddAllPlansBtn")?.addEventListener("click", () => {
-      const ed = ensureEntryForEdit(classId, dateStr);
-      (plan.plans || []).forEach((p) => {
-        ed.sessions.push(createEmptySession({
-          subject_id: p.subject_id,
-          mata_pelajaran: p.mata_pelajaran,
-          kode_tp: p.kode_tp,
-          materi_pokok: p.materi_pokok,
-          tujuan_pembelajaran: p.tujuan_pembelajaran,
-          alokasi_jp: p.jp_minggu_ini
-        }));
-      });
-      touchEntrySaved(ed);
-      saveStoreNow();
-      showToast(`${plan.plans.length} mapel dari Promes dimasukkan ke jurnal hari ini.`, "success");
+      (plan.plans || []).forEach((p) => addPlanSession(p));
       renderInputTab(root);
     });
 
@@ -1430,6 +1702,7 @@
       const ed = ensureEntryForEdit(classId, dateStr);
       ed.sessions.push(createEmptySession({
         mata_pelajaran: subjects[0]?.mata_pelajaran || "",
+        pertemuan_ke: 1,
         alokasi_jp: 2
       }));
       touchEntrySaved(ed);
@@ -1455,6 +1728,8 @@
         if (!ed.sessions[idx]) return;
         if (field === "alokasi_jp") {
           ed.sessions[idx].alokasi_jp = Math.max(0, parseInt(el.value, 10) || 0);
+        } else if (field === "pertemuan_ke") {
+          return;
         } else {
           ed.sessions[idx][field] = el.value;
         }
@@ -1471,11 +1746,25 @@
           if (!tp) return;
           const ed = ensureEntryForEdit(classId, dateStr);
           if (!ed.sessions[sesIdx]) return;
+          const matchedDoc = findMatchingModulDoc(modulDocs, {
+            tp_id: tp.tp_id,
+            kode_tp: tp.kode_tp,
+            mata_pelajaran: tp.mata_pelajaran,
+            materi_pokok: tp.materi_pokok
+          });
           ed.sessions[sesIdx].subject_id = tp.subject_id;
           ed.sessions[sesIdx].mata_pelajaran = tp.mata_pelajaran;
+          ed.sessions[sesIdx].tp_id = tp.tp_id || "";
           ed.sessions[sesIdx].kode_tp = tp.kode_tp;
           ed.sessions[sesIdx].materi_pokok = tp.materi_pokok;
           ed.sessions[sesIdx].tujuan_pembelajaran = tp.tujuan_pembelajaran;
+          ed.sessions[sesIdx].modul_doc_id = matchedDoc ? matchedDoc.id : "";
+          if (matchedDoc && matchedDoc.meetings.length > 0) {
+            const firstM = matchedDoc.meetings[0];
+            ed.sessions[sesIdx].pertemuan_ke = Number(firstM.pertemuan_ke) || 1;
+            ed.sessions[sesIdx].alokasi_jp = parseJpNumber(firstM.alokasi_waktu, 2);
+            ed.sessions[sesIdx].kegiatan = formatMeetingActivityText(firstM);
+          }
           touchEntrySaved(ed);
           saveStoreNow();
           renderInputTab(root);
@@ -1486,10 +1775,38 @@
         const field = el.dataset.sesField;
         if (idx < 0 || !field) return;
         const ed = ensureEntryForEdit(classId, dateStr);
-        if (!ed.sessions[idx]) return;
+        const ses = ed.sessions[idx];
+        if (!ses) return;
 
-        if (field === "ketercapaian") {
-          ed.sessions[idx].ketercapaian = el.value;
+        if (field === "pertemuan_ke") {
+          const pNo = parseInt(el.value, 10) || 1;
+          ses.pertemuan_ke = pNo;
+          const matchedDoc = findMatchingModulDoc(modulDocs, {
+            modul_doc_id: ses.modul_doc_id,
+            tp_id: ses.tp_id,
+            kode_tp: ses.kode_tp,
+            mata_pelajaran: ses.mata_pelajaran,
+            materi_pokok: ses.materi_pokok
+          });
+          if (matchedDoc && matchedDoc.meetings.length > 0) {
+            const m = matchedDoc.meetings.find((item, mi) => (Number(item.pertemuan_ke) || mi + 1) === pNo);
+            if (m) {
+              ses.alokasi_jp = parseJpNumber(m.alokasi_waktu, ses.alokasi_jp || 2);
+              ses.kegiatan = formatMeetingActivityText(m);
+              if (m.tujuan_pertemuan) ses.tujuan_pembelajaran = m.tujuan_pertemuan;
+              showToast(`Kegiatan Pertemuan ${pNo} (${ses.alokasi_jp} JP) ditarik dari Modul Ajar.`, "success");
+            }
+          } else {
+            const splitPattern = getWeeklySplitPattern(classId, plan.year_month, plan.week_index, ses.mata_pelajaran, ses.kode_tp);
+            if (splitPattern && splitPattern[pNo - 1]) {
+              ses.alokasi_jp = Number(splitPattern[pNo - 1]);
+            }
+          }
+          touchEntrySaved(ed);
+          saveStoreNow();
+          renderInputTab(root);
+        } else if (field === "ketercapaian") {
+          ses.ketercapaian = el.value;
           const badge = root.querySelector(`[data-ses-badge="${idx}"]`);
           const meta = ACHIEVEMENT_META[el.value] || ACHIEVEMENT_META.tercapai;
           if (badge) {
@@ -1499,7 +1816,15 @@
           touchEntrySaved(ed);
           saveStoreNow();
         } else if (field === "modul_doc_id") {
-          ed.sessions[idx].modul_doc_id = el.value;
+          ses.modul_doc_id = el.value;
+          const matchedDoc = modulDocs.find((d) => d.id === el.value);
+          if (matchedDoc && matchedDoc.meetings.length > 0) {
+            const pNo = Number(ses.pertemuan_ke) || 1;
+            const m = matchedDoc.meetings.find((item, mi) => (Number(item.pertemuan_ke) || mi + 1) === pNo) || matchedDoc.meetings[0];
+            ses.pertemuan_ke = Number(m.pertemuan_ke) || 1;
+            ses.alokasi_jp = parseJpNumber(m.alokasi_waktu, ses.alokasi_jp || 2);
+            ses.kegiatan = formatMeetingActivityText(m);
+          }
           touchEntrySaved(ed);
           saveStoreNow();
           renderInputTab(root);
@@ -1507,6 +1832,24 @@
       });
 
       sesContainer.addEventListener("click", (e) => {
+        const splitBtn = e.target.closest("button[data-ses-split]");
+        if (splitBtn) {
+          const idx = parseInt(splitBtn.dataset.sesSplit, 10);
+          const splitKey = splitBtn.dataset.splitKey;
+          const arr = QUICK_SPLIT_PATTERNS[splitKey];
+          const ed = ensureEntryForEdit(classId, dateStr);
+          const ses = ed.sessions[idx];
+          if (!ses || !arr) return;
+          setWeeklySplitPattern(classId, plan.year_month, plan.week_index, ses.mata_pelajaran, ses.kode_tp, arr);
+          ses.pertemuan_ke = 1;
+          ses.alokasi_jp = arr[0];
+          touchEntrySaved(ed);
+          saveStoreNow();
+          showToast(`Minggu ini dipecah: ${arr.join(" + ")} JP.`, "success");
+          renderInputTab(root);
+          return;
+        }
+
         const btn = e.target.closest("button[data-ses-action]");
         if (!btn) return;
         const action = btn.dataset.sesAction;
@@ -1523,7 +1866,24 @@
         const ed = ensureEntryForEdit(classId, dateStr);
         if (Number.isNaN(idx) || !ed.sessions[idx]) return;
 
-        if (action === "up" && idx > 0) {
+        if (action === "sync-meeting") {
+          const ses = ed.sessions[idx];
+          const matchedDoc = findMatchingModulDoc(modulDocs, {
+            modul_doc_id: ses.modul_doc_id,
+            tp_id: ses.tp_id,
+            kode_tp: ses.kode_tp,
+            mata_pelajaran: ses.mata_pelajaran,
+            materi_pokok: ses.materi_pokok
+          });
+          if (!matchedDoc) return;
+          const pNo = Number(ses.pertemuan_ke) || 1;
+          const m = matchedDoc.meetings.find((item, mi) => (Number(item.pertemuan_ke) || mi + 1) === pNo) || matchedDoc.meetings[0];
+          if (m) {
+            ses.alokasi_jp = parseJpNumber(m.alokasi_waktu, ses.alokasi_jp || 2);
+            ses.kegiatan = formatMeetingActivityText(m);
+            showToast(`Ringkasan Pertemuan ${pNo} berhasil ditarik ulang.`, "success");
+          }
+        } else if (action === "up" && idx > 0) {
           const tmp = ed.sessions[idx - 1];
           ed.sessions[idx - 1] = ed.sessions[idx];
           ed.sessions[idx] = tmp;
@@ -1728,7 +2088,7 @@
                       return `
                         <div class="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs">
                           <div class="flex items-center justify-between gap-2">
-                            <span class="font-bold text-slate-900">${escapeHtml(s.mata_pelajaran || "Mapel")}${s.kode_tp ? ` · ${escapeHtml(s.kode_tp)}` : ""}</span>
+                            <span class="font-bold text-slate-900">${escapeHtml(s.mata_pelajaran || "Mapel")}${s.kode_tp ? ` · ${escapeHtml(s.kode_tp)}` : ""}${s.pertemuan_ke ? ` · P${escapeHtml(s.pertemuan_ke)}` : ""}</span>
                             <span class="text-[10px] font-bold px-1.5 py-0.5 rounded border ${am.badgeCls}">${escapeHtml(am.label)}</span>
                           </div>
                           <div class="text-slate-700 mt-0.5">${escapeHtml(s.materi_pokok || "-")} (${escapeHtml(s.alokasi_jp)} JP)</div>
@@ -1845,6 +2205,7 @@
           dayName,
           dayTypeLabel: dtObj.label,
           jam_ke: "-",
+          pertemuan_ke: "-",
           alokasi_jp: 0,
           mata_pelajaran: dtObj.label,
           kode_tp: "-",
@@ -1873,6 +2234,7 @@
           dayName,
           dayTypeLabel: dtObj.label,
           jam_ke: s.jam_ke || "-",
+          pertemuan_ke: s.pertemuan_ke || "-",
           alokasi_jp: Number(s.alokasi_jp) || 0,
           mata_pelajaran: s.mata_pelajaran || "-",
           kode_tp: s.kode_tp || "-",
@@ -2032,7 +2394,7 @@
               <tr class="bg-slate-800 text-white">
                 <th class="px-2 py-2 border border-slate-400 text-center w-8">No</th>
                 <th class="px-2 py-2 border border-slate-400 text-center w-24">Tanggal / Hari</th>
-                <th class="px-2 py-2 border border-slate-400 text-center w-16">Jam / JP</th>
+                <th class="px-2 py-2 border border-slate-400 text-center w-20">Jam / JP</th>
                 <th class="px-2 py-2 border border-slate-400 text-left w-28">Mapel &amp; TP</th>
                 <th class="px-2 py-2 border border-slate-400 text-left w-40">Materi Pokok</th>
                 <th class="px-2 py-2 border border-slate-400 text-left">Kegiatan &amp; Media</th>
@@ -2052,7 +2414,7 @@
                       </td>
                       <td class="px-2 py-1.5 border border-slate-300 text-center">
                         <div>${escapeHtml(r.jam_ke)}</div>
-                        <div class="font-bold">${r.alokasi_jp > 0 ? `${r.alokasi_jp} JP` : "-"}</div>
+                        <div class="font-bold">${r.alokasi_jp > 0 ? `P${r.pertemuan_ke} · ${r.alokasi_jp} JP` : "-"}</div>
                       </td>
                       <td class="px-2 py-1.5 border border-slate-300">
                         <div class="font-bold text-slate-900">${escapeHtml(r.mata_pelajaran)}</div>
@@ -2060,7 +2422,7 @@
                       </td>
                       <td class="px-2 py-1.5 border border-slate-300 font-medium">${escapeHtml(r.materi_pokok)}</td>
                       <td class="px-2 py-1.5 border border-slate-300 leading-snug">
-                        <div>${escapeHtml(r.kegiatan)}</div>
+                        <div class="whitespace-pre-line">${escapeHtml(r.kegiatan)}</div>
                         ${r.media_sumber && r.media_sumber !== "-" ? `<div class="text-[10px] text-slate-500 mt-0.5">Media: ${escapeHtml(r.media_sumber)}</div>` : ""}
                       </td>
                       <td class="px-2 py-1.5 border border-slate-300 text-center font-semibold">${escapeHtml(r.ketercapaian_label)}</td>
@@ -2471,7 +2833,7 @@
         children: [
           mkCell(String(i + 1), cols[0], { alignment: AlignmentType.CENTER }),
           mkCell(`${formatShortDateID(r.date)}\n${r.dayName}`, cols[1], { alignment: AlignmentType.CENTER }),
-          mkCell(`${r.jam_ke}\n${r.alokasi_jp > 0 ? `${r.alokasi_jp} JP` : "-"}`, cols[2], { alignment: AlignmentType.CENTER }),
+          mkCell(`${r.jam_ke}\n${r.alokasi_jp > 0 ? `P${r.pertemuan_ke} · ${r.alokasi_jp} JP` : "-"}`, cols[2], { alignment: AlignmentType.CENTER }),
           mkCell(`${r.mata_pelajaran}\n${r.kode_tp}`, cols[3], { bold: true }),
           mkCell(r.materi_pokok, cols[4]),
           mkCell(kegText, cols[5]),
@@ -2593,6 +2955,7 @@
     syncClasses,
     getState: () => store,
     getEntriesByClass,
-    getRealizedJpBySubject
+    getRealizedJpBySubject,
+    getWeeklyProgressForTp
   };
 })();
