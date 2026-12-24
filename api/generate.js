@@ -2,6 +2,7 @@ import { GoogleGenAI, Type } from "@google/genai";
 
 const PROMPT_VERSION = "pm-kemendikdasmen-2025-v1.1";
 const DEFAULT_MODEL = "gemini-3.8-flash";
+const FALLBACK_MODEL = "gemini-3.5-flash-lite";
 const ALLOWED_MODELS = new Set([
   "gemini-3.8-flash",
   "gemini-3.5-flash-lite",
@@ -177,6 +178,42 @@ const GENERATE_RESPONSE_SCHEMA = {
   ]
 };
 
+function isRetryableError(error) {
+  const status = error?.status || error?.code || error?.response?.status;
+  const message = String(error?.message || "").toLowerCase();
+
+  return (
+    status === 503 ||
+    status === 429 ||
+    message.includes("503") ||
+    message.includes("429") ||
+    message.includes("unavailable") ||
+    message.includes("high demand")
+  );
+}
+
+async function generateWithFallback(ai, primaryModel, requestPayload) {
+  try {
+    const response = await ai.models.generateContent({
+      ...requestPayload,
+      model: primaryModel
+    });
+    return { response, modelUsed: primaryModel };
+  } catch (error) {
+    if (isRetryableError(error) && primaryModel !== FALLBACK_MODEL) {
+      console.warn(
+        `[Auto-Fallback] Model utama (${primaryModel}) gagal (${error?.message}). Mencoba ulang dengan ${FALLBACK_MODEL}...`
+      );
+      const fallbackResponse = await ai.models.generateContent({
+        ...requestPayload,
+        model: FALLBACK_MODEL
+      });
+      return { response: fallbackResponse, modelUsed: FALLBACK_MODEL };
+    }
+    throw error;
+  }
+}
+
 function parseRequestBody(req) {
   if (!req?.body) return { body: {}, error: null };
   if (typeof req.body === "string") {
@@ -285,6 +322,7 @@ export default async function handler(req, res) {
   }
 
   let selectedModel = DEFAULT_MODEL;
+  let actualModelUsed = DEFAULT_MODEL;
 
   try {
     const { body, error: bodyError } = parseRequestBody(req);
@@ -306,6 +344,7 @@ export default async function handler(req, res) {
 
     const requestedModel = typeof wizardInput.aiModel === "string" ? wizardInput.aiModel.trim() : "";
     selectedModel = ALLOWED_MODELS.has(requestedModel) ? requestedModel : DEFAULT_MODEL;
+    actualModelUsed = selectedModel;
 
     const totalPertemuan = Math.min(Math.max(parseInt(wizardInput.jumlahPertemuan, 10) || 2, 1), 6);
     const jpText = typeof wizardInput.jpPerPertemuan === "string" && wizardInput.jpPerPertemuan.trim()
@@ -336,8 +375,7 @@ Pastikan array "pengalaman_belajar" memuat TEPAT ${totalPertemuan} objek pertemu
     const ai = new GoogleGenAI({ apiKey });
 
     // Tanpa temperature, topP, atau topK sesuai spesifikasi Gemini 3.5+ / 3.8 / 4
-    const response = await ai.models.generateContent({
-      model: selectedModel,
+    const initialCall = await generateWithFallback(ai, selectedModel, {
       contents: userPrompt,
       config: {
         systemInstruction: SYSTEM_INSTRUCTION,
@@ -346,9 +384,12 @@ Pastikan array "pengalaman_belajar" memuat TEPAT ${totalPertemuan} objek pertemu
       }
     });
 
+    const response = initialCall.response;
+    actualModelUsed = initialCall.modelUsed;
+
     const rawText = response.text;
     if (!rawText || !rawText.trim()) {
-      throw new Error(`Respons kosong dari model ${selectedModel}.`);
+      throw new Error(`Respons kosong dari model ${actualModelUsed}.`);
     }
 
     let parsedData = null;
@@ -367,8 +408,7 @@ Pastikan array "pengalaman_belajar" memuat TEPAT ${totalPertemuan} objek pertemu
       const repairPrompt = `Output JSON sebelumnya gagal melewati pemeriksaan struktur dengan alasan: "${validationError}".
 Perbaiki JSON berikut agar 100% valid, lengkap, dan memiliki tepat ${totalPertemuan} item pada "pengalaman_belajar":\n\n${rawText}`;
 
-      const repairResponse = await ai.models.generateContent({
-        model: selectedModel,
+      const repairCall = await generateWithFallback(ai, actualModelUsed, {
         contents: repairPrompt,
         config: {
           systemInstruction: SYSTEM_INSTRUCTION,
@@ -377,9 +417,12 @@ Perbaiki JSON berikut agar 100% valid, lengkap, dan memiliki tepat ${totalPertem
         }
       });
 
+      const repairResponse = repairCall.response;
+      actualModelUsed = repairCall.modelUsed;
+
       const repairedText = repairResponse.text;
       if (!repairedText || !repairedText.trim()) {
-        throw new Error(`Respons perbaikan kosong dari model ${selectedModel}.`);
+        throw new Error(`Respons perbaikan kosong dari model ${actualModelUsed}.`);
       }
 
       try {
@@ -404,7 +447,7 @@ Perbaiki JSON berikut agar 100% valid, lengkap, dan memiliki tepat ${totalPertem
     return res.status(200).json({
       success: true,
       metadata: {
-        model_used: selectedModel,
+        model_used: actualModelUsed,
         generated_at: new Date().toISOString(),
         prompt_version: PROMPT_VERSION,
         review_notes: Array.isArray(review_notes) ? review_notes : []
@@ -413,7 +456,7 @@ Perbaiki JSON berikut agar 100% valid, lengkap, dan memiliki tepat ${totalPertem
     });
   } catch (error) {
     console.error("Error api/generate:", error);
-    const { statusCode, message } = getErrorInfo(error, selectedModel);
+    const { statusCode, message } = getErrorInfo(error, actualModelUsed);
     return res.status(statusCode).json({ success: false, error: message });
   }
 }
