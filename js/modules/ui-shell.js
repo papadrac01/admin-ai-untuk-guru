@@ -1,5 +1,5 @@
 /**
- * MejaGuru — UI Shell (Fase 2)
+ * MejaGuru — UI Shell (Fase 2 + Routing Fase 3 & Fase 4)
  * - Navigasi 7 Menu Utama (Sidebar Desktop 240px collapsible, Drawer Tablet, Bottom Nav <768px)
  * - Top Context Bar tetap (Tahun Ajaran | Semester | Kelas/Mapel | Status Simpan)
  * - Sistem Toast Terpadu (menggantikan #appToast & #attToast terpisah)
@@ -320,12 +320,20 @@
     } else if (menuId === "pelaksanaan") {
       if (typeof window.switchTopModule === "function") window.switchTopModule("journal");
     } else if (menuId === "penilaian") {
-      if (typeof window.switchTopModule === "function") window.switchTopModule("attendance");
+      if (typeof window.switchTopModule === "function") {
+        window.switchTopModule("assessment");
+      } else if (window.MejaGuruAssessment && typeof window.MejaGuruAssessment.open === "function") {
+        window.MejaGuruAssessment.open();
+      }
     } else if (menuId === "e_portofolio") {
-      if (window.MejaGuruDocumentCenter && typeof window.MejaGuruDocumentCenter.open === "function") {
+      if (typeof window.switchTopModule === "function") {
+        window.switchTopModule("portfolio");
+      } else if (window.MejaGuruPortfolio && typeof window.MejaGuruPortfolio.open === "function") {
+        window.MejaGuruPortfolio.open();
+      } else if (window.MejaGuruDocumentCenter && typeof window.MejaGuruDocumentCenter.open === "function") {
         window.MejaGuruDocumentCenter.open();
       } else {
-        showToast("E-Portofolio & Document Center siap digunakan.", "info");
+        showToast("E-Portofolio & Export Suite siap digunakan.", "info");
       }
     } else if (menuId === "pengaturan") {
       if (window.MejaGuruMasterData && typeof window.MejaGuruMasterData.openSettings === "function") {
