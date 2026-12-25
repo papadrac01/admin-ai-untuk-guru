@@ -6,16 +6,16 @@
   <meta http-equiv="X-Content-Type-Options" content="nosniff" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <title>MejaGuru — Semua Administrasi Kelas, Beres dalam Satu Meja</title>
-  <meta name="description" content="Semua Administrasi Kelas, Beres dalam Satu Meja. Kelola Modul Ajar Pembelajaran Mendalam, Kurikulum (CP/TP/ATP/Prota/Promes), Jurnal Harian Guru, Penilaian & Evaluasi, serta Rekap Absensi secara rapi & 100% lokal." />
+  <meta name="description" content="Semua Administrasi Kelas, Beres dalam Satu Meja. Kelola Modul Ajar Pembelajaran Mendalam, Kurikulum (CP/TP/ATP/Prota/Promes), Jurnal Harian Guru, Penilaian & Evaluasi, Rekap Absensi, serta E-Portofolio secara rapi & 100% lokal." />
 
   <!-- Open Graph / WhatsApp Preview -->
   <meta property="og:type" content="website" />
   <meta property="og:title" content="MejaGuru — Semua Administrasi Kelas, Beres dalam Satu Meja" />
-  <meta property="og:description" content="Aplikasi web administrasi guru lengkap: Modul Ajar, Kalender Akademik, CP/TP/ATP, Prota/Promes, Jurnal Harian, Penilaian, Batch Wizard, dan Rekap Absensi." />
+  <meta property="og:description" content="Aplikasi web administrasi guru lengkap: Modul Ajar, Kalender Akademik, CP/TP/ATP, Prota/Promes, Jurnal Harian, Penilaian, Batch Wizard, Rekap Absensi, dan E-Portofolio." />
   <meta property="og:site_name" content="MejaGuru" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="MejaGuru — Semua Administrasi Kelas, Beres dalam Satu Meja" />
-  <meta name="twitter:description" content="Semua Administrasi Kelas, Beres dalam Satu Meja. Kelola Modul Ajar, Kurikulum, Jurnal Harian, Penilaian, dan Rekap Absensi dalam satu aplikasi." />
+  <meta name="twitter:description" content="Semua Administrasi Kelas, Beres dalam Satu Meja. Kelola Modul Ajar, Kurikulum, Jurnal Harian, Penilaian, Rekap Absensi, dan E-Portofolio dalam satu aplikasi." />
 
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/docx@8.5.0/build/index.umd.js"></script>
@@ -23,6 +23,10 @@
   <!-- CDN Rekap Absensi: Chart.js + ExcelJS (sesuai attendance.js) -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+  <!-- CDN Fase 4 E-Portofolio & Export Suite: pdfmake (vektor) + JSZip -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.10/pdfmake.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.10/vfs_fonts.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
     body { font-family: 'Inter', sans-serif; }
@@ -122,6 +126,9 @@
             <button type="button" data-module-tab="attendance" onclick="switchTopModule('attendance')" class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">
               📊 Rekap Absensi
             </button>
+            <button type="button" data-module-tab="portfolio" onclick="switchTopModule('portfolio')" class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">
+              🗂️ E-Portofolio
+            </button>
           </nav>
           <button type="button" onclick="openProfileModal()" class="px-3.5 py-2 text-xs sm:text-sm font-semibold bg-white text-slate-700 border border-slate-300 rounded-xl hover:bg-slate-50 transition flex items-center gap-1.5">
             <span>👤 Profil Guru &amp; Kelas</span>
@@ -164,7 +171,7 @@
 
           <div class="relative z-10 max-w-3xl space-y-4">
             <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/25 text-[11px] font-bold tracking-wide uppercase">
-              <span>Ruang Kerja Digital Guru Indonesia &bull; Fase 3</span>
+              <span>Ruang Kerja Digital Guru Indonesia &bull; Fase 4</span>
             </span>
             <div class="space-y-1.5">
               <h2 class="text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight">
@@ -175,7 +182,7 @@
               </p>
             </div>
             <p class="text-xs sm:text-sm text-indigo-50/95 leading-relaxed max-w-2xl">
-              MejaGuru adalah ruang kerja digital terintegrasi berbasis AI untuk membantu guru Indonesia menyusun perencanaan kurikulum, Modul Ajar Pembelajaran Mendalam, jurnal harian berbasis konfirmasi nyata, analisis penilaian lokal, hingga rekap absensi dengan lebih cepat dan terstruktur.
+              MejaGuru adalah ruang kerja digital terintegrasi berbasis AI untuk membantu guru Indonesia menyusun perencanaan kurikulum, Modul Ajar Pembelajaran Mendalam, jurnal harian berbasis konfirmasi nyata, analisis penilaian lokal, rekap absensi, hingga ekspor E-Portofolio PDF gabungan &amp; arsip ZIP.
             </p>
             <div class="flex flex-wrap items-center gap-3 pt-2">
               <button
@@ -187,17 +194,17 @@
               </button>
               <button
                 type="button"
+                onclick="switchTopModule('portfolio')"
+                class="px-5 py-2.5 rounded-xl bg-emerald-500/90 border border-white/25 text-white text-xs sm:text-sm font-bold hover:bg-emerald-500 transition"
+              >
+                Buka E-Portofolio (PDF/ZIP)
+              </button>
+              <button
+                type="button"
                 onclick="switchTopModule('batch')"
                 class="px-5 py-2.5 rounded-xl bg-indigo-500/30 border border-white/35 text-white text-xs sm:text-sm font-bold hover:bg-indigo-500/50 transition"
               >
                 Jalankan Batch Wizard
-              </button>
-              <button
-                type="button"
-                onclick="openProfileModal()"
-                class="px-5 py-2.5 rounded-xl bg-indigo-500/20 border border-white/25 text-white text-xs sm:text-sm font-bold hover:bg-indigo-500/40 transition"
-              >
-                Lengkapi Profil Guru
               </button>
             </div>
           </div>
@@ -305,21 +312,21 @@
               </div>
             </button>
 
-            <!-- Kartu 6: Batch Generation -->
+            <!-- Kartu 6: E-Portofolio (Fase 4) -->
             <button
               type="button"
-              onclick="switchTopModule('batch')"
-              class="text-left group bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:border-purple-300 hover:shadow-md transition flex items-start gap-4"
+              onclick="switchTopModule('portfolio')"
+              class="text-left group bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:border-slate-400 hover:shadow-md transition flex items-start gap-4"
             >
-              <div class="w-11 h-11 rounded-2xl bg-purple-50 text-purple-700 border border-purple-100 flex items-center justify-center text-xl shrink-0 group-hover:scale-105 transition">
-                ⚡
+              <div class="w-11 h-11 rounded-2xl bg-slate-100 text-slate-800 border border-slate-200 flex items-center justify-center text-xl shrink-0 group-hover:scale-105 transition">
+                🗂️
               </div>
               <div class="space-y-1">
-                <h4 class="text-sm sm:text-base font-bold text-slate-900 group-hover:text-purple-700 transition">
-                  Batch Generation Wizard
+                <h4 class="text-sm sm:text-base font-bold text-slate-900 group-hover:text-indigo-700 transition">
+                  E-Portofolio &amp; ZIP Arsip
                 </h4>
                 <p class="text-xs text-slate-600 leading-relaxed">
-                  Preflight Check &rarr; Induk (Prota/ATP) &rarr; Tinjau Guru &rarr; Turunan (Promes/Modul) bebas timeout.
+                  PDF gabungan vektor (<code class="bg-slate-100 px-1 rounded text-[11px]">pdfmake</code>) dengan Daftar Isi otomatis &amp; bundler ZIP (<code class="bg-slate-100 px-1 rounded text-[11px]">JSZip</code>) 0 watermark.
                 </p>
               </div>
             </button>
@@ -354,7 +361,7 @@
                 <span>Privasi Terjaga</span>
               </div>
               <p class="text-xs text-slate-600 leading-relaxed">
-                Data nama murid, nilai, dan absensi diproses murni di browser perangkat Anda (IndexedDB), tidak pernah dikirim ke server AI.
+                Data nama murid, nilai, absensi, dan pembuatan PDF/ZIP diproses murni di browser perangkat Anda (100% lokal).
               </p>
             </div>
           </div>
@@ -439,6 +446,7 @@
             <button type="button" onclick="switchTopModule('journal')" class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">📓 Jurnal</button>
             <button type="button" onclick="switchTopModule('assessment')" class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">📝 Penilaian</button>
             <button type="button" onclick="switchTopModule('attendance')" class="px-3 py-1.5 text-xs font-bold rounded-lg bg-white text-emerald-700 shadow-sm transition">📊 Rekap Absensi</button>
+            <button type="button" onclick="switchTopModule('portfolio')" class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">🗂️ E-Portofolio</button>
           </nav>
           <button type="button" onclick="switchTopModule('modul')" class="px-3.5 py-2 text-xs font-semibold bg-slate-100 text-slate-700 rounded-xl hover:bg-slate-200 transition">
             &larr; Kembali
@@ -614,7 +622,7 @@
   </div>
 
   <!-- =================================================================== -->
-  <!-- VIEW 1C–1G: WADAH MODUL KURIKULUM, JURNAL, PENILAIAN, BATCH, FASE 2 -->
+  <!-- VIEW 1C–1H: WADAH MODUL FASE 2, FASE 3 & FASE 4                     -->
   <!-- =================================================================== -->
   <div id="viewCurriculum" class="hidden min-h-screen flex-col bg-slate-100 lg:pl-[240px] pb-20 md:pb-8"></div>
   <div id="viewJournal" class="hidden min-h-screen flex-col bg-slate-100 lg:pl-[240px] pb-20 md:pb-8"></div>
@@ -622,6 +630,7 @@
   <div id="viewBatchWizard" class="hidden min-h-screen flex-col bg-slate-100 lg:pl-[240px] pb-20 md:pb-8"></div>
   <div id="viewMasterData" class="hidden min-h-screen flex-col bg-slate-100 lg:pl-[240px] pb-20 md:pb-8"></div>
   <div id="viewDocumentCenter" class="hidden min-h-screen flex-col bg-slate-100 lg:pl-[240px] pb-20 md:pb-8"></div>
+  <div id="viewPortfolioExport" class="hidden min-h-screen flex-col bg-slate-100 lg:pl-[240px] pb-20 md:pb-8"></div>
 
   <!-- =================================================================== -->
   <!-- VIEW 2: GUIDED PLANNING WIZARD (4 LANGKAH)                          -->
@@ -959,7 +968,7 @@
       </div>
       <div class="p-6 space-y-4 text-sm text-slate-700">
         <p class="leading-relaxed text-xs sm:text-sm text-slate-600">
-          <strong>MejaGuru</strong> membantu guru menyusun Modul Ajar Pembelajaran Mendalam, Kalender Akademik, CP/TP/ATP, Prota/Promes, Jurnal Harian, Penilaian &amp; Evaluasi, serta Rekap Absensi secara terintegrasi. Seluruh data kelas disimpan <strong>100% lokal</strong> di peramban Anda.
+          <strong>MejaGuru</strong> membantu guru menyusun Modul Ajar Pembelajaran Mendalam, Kalender Akademik, CP/TP/ATP, Prota/Promes, Jurnal Harian, Penilaian &amp; Evaluasi, Rekap Absensi, serta E-Portofolio secara terintegrasi. Seluruh data kelas disimpan <strong>100% lokal</strong> di peramban Anda.
         </p>
         <div class="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-2">
           <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Pengembang</div>
@@ -988,7 +997,7 @@
       <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
         <div>
           <h3 class="text-base font-bold text-slate-900">Profil Guru, Sekolah &amp; Kelas</h3>
-          <p class="text-xs text-slate-500">Otomatis dipakai pada Wizard Modul Ajar, kop dokumen, serta tanda tangan ekspor Excel absensi.</p>
+          <p class="text-xs text-slate-500">Otomatis dipakai pada Wizard Modul Ajar, kop dokumen, serta tanda tangan ekspor Excel &amp; E-Portofolio.</p>
         </div>
         <button type="button" onclick="closeProfileModal()" class="text-slate-400 hover:text-slate-700 text-2xl leading-none px-1">&times;</button>
       </div>
@@ -1410,6 +1419,7 @@
           attendance: document.getElementById("viewAttendance"),
           masterData: document.getElementById("viewMasterData"),
           documentCenter: document.getElementById("viewDocumentCenter"),
+          portfolio: document.getElementById("viewPortfolioExport"),
           wizard: document.getElementById("viewWizard"),
           editor: document.getElementById("viewEditor")
         };
@@ -1447,6 +1457,9 @@
         } else if (viewName === "documentCenter") {
           closeProfileModal(); closePreviewModal();
           window.MejaGuruDocumentCenter?.open?.();
+        } else if (viewName === "portfolio") {
+          closeProfileModal(); closePreviewModal();
+          window.MejaGuruPortfolio?.open?.();
         } else if (viewName === "dashboard") {
           renderDashboard();
         }
@@ -1461,6 +1474,7 @@
         else if (moduleKey === "batch") showView("batch");
         else if (moduleKey === "masterData") showView("masterData");
         else if (moduleKey === "documentCenter") showView("documentCenter");
+        else if (moduleKey === "portfolio") showView("portfolio");
         else showView("dashboard");
       }
 
@@ -1588,7 +1602,7 @@
       function notifyModulesClassSync() {
         window.EduPlanAttendance?.syncClasses?.();
         window.EduPlanCurriculum?.syncClasses?.();
-        window.EduPlanJournal?.syncClasses?.();
+        (window.MejaGuruJournal || window.EduPlanJournal)?.syncClasses?.();
         window.MejaGuruMasterData?.syncTopContext?.();
       }
 
@@ -2039,7 +2053,7 @@
   </script>
 
   <!-- =================================================================== -->
-  <!-- URUTAN PEMUATAN SKRIP YANG BENAR (FASE 1 -> FASE 2 -> FASE 3)       -->
+  <!-- URUTAN PEMUATAN SKRIP YANG BENAR (FASE 1 -> FASE 2 -> FASE 3 -> FASE 4) -->
   <!-- =================================================================== -->
   <!-- Core Fase 2 & Fase 3 (harus dimuat lebih dulu sebelum modul UI) -->
   <script src="js/core/storage.js"></script>
@@ -2052,14 +2066,15 @@
   <script src="js/modules/master-data.js"></script>
   <script src="js/modules/document-center.js"></script>
 
-  <!-- Modul Fitur Fase 1 & Fase 3 -->
+  <!-- Modul Fitur Fase 1, Fase 3 & Fase 4 -->
   <script src="./attendance.js"></script>
   <script src="./curriculum.js"></script>
   <script src="./journal.js"></script>
   <script src="js/modules/assessment.js"></script>
   <script src="js/modules/batch-wizard.js"></script>
+  <script src="js/modules/portfolio-export.js"></script>
 
-  <!-- Bootstrap Inisialisasi MejaGuru (Fase 2 + Fase 3) -->
+  <!-- Bootstrap Inisialisasi MejaGuru (Fase 2 + Fase 3 + Fase 4) -->
   <script>
     document.addEventListener("DOMContentLoaded", async () => {
       try {
@@ -2079,7 +2094,7 @@
           await window.MejaGuruShell.refreshAdminCompletenessDashboard();
         }
       } catch (err) {
-        console.error("Inisialisasi Fase 2/3 MejaGuru gagal:", err);
+        console.error("Inisialisasi Fase 2/3/4 MejaGuru gagal:", err);
       }
     });
   </script>
