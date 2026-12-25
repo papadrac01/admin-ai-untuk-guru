@@ -1,5 +1,4 @@
 {
-  "$schema": "https://openapi.vercel.sh/vercel.json",
   "functions": {
     "api/generate.js": {
       "maxDuration": 60
@@ -7,7 +6,7 @@
     "api/revise-section.js": {
       "maxDuration": 60
     },
-    "api/generate-curriculum.js": {
+    "api/generate-assessment.js": {
       "maxDuration": 60
     }
   }
