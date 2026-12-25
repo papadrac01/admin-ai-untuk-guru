@@ -3748,5 +3748,23 @@
   <script src="./attendance.js"></script>
   <script src="./curriculum.js"></script>
   <script src="./journal.js"></script>
+  <script src="js/core/storage.js"></script>
+  <script src="js/core/migration.js"></script>
+  <script src="js/modules/ui-shell.js"></script>
+  <script src="js/modules/master-data.js"></script>
+  <script src="js/modules/document-center.js"></script>
+  <script>
+    document.addEventListener("DOMContentLoaded", async () => {
+      try {
+        await window.MejaGuruStorage.openDB();
+        await window.MejaGuruMigration.run();
+        window.MejaGuruShell.mount();
+        await window.MejaGuruMasterData.syncTopContext();
+        await window.MejaGuruShell.refreshAdminCompletenessDashboard();
+      } catch (err) {
+        console.error("Inisialisasi Fase 2 MejaGuru gagal:", err);
+      }
+    });
+  </script>
 </body>
 </html>
