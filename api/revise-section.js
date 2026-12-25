@@ -1,18 +1,17 @@
-import { GoogleGenAI, Type } from "@google/genai";
-
-const DEFAULT_REVISE_MODEL = "gemini-3.8-flash";
-const FALLBACK_MODEL = "gemini-3.5-flash-lite";
-const ALLOWED_MODELS = new Set([
-  "gemini-3.8-flash",
-  "gemini-3.5-flash-lite",
-  "gemini-4-hydrogen"
-]);
+import { Type } from "@google/genai";
+import {
+  applySecurityHeaders,
+  parseAndValidateBody,
+  cleanJsonText,
+  generateStructuredJSON,
+  formatPublicError
+} from "./_lib/gemini.js";
 
 const SECTION_SCHEMAS = {
   identitas: {
     type: Type.OBJECT,
     properties: {
-      revision_summary: { type: Type.STRING, description: "Ringkasan singkat perubahan yang dilakukan." },
+      revision_summary: { type: Type.STRING },
       data: {
         type: Type.OBJECT,
         properties: {
@@ -37,11 +36,10 @@ const SECTION_SCHEMAS = {
     },
     required: ["revision_summary", "data"]
   },
-
   identifikasi: {
     type: Type.OBJECT,
     properties: {
-      revision_summary: { type: Type.STRING, description: "Ringkasan singkat perubahan yang dilakukan." },
+      revision_summary: { type: Type.STRING },
       data: {
         type: Type.OBJECT,
         properties: {
@@ -75,11 +73,10 @@ const SECTION_SCHEMAS = {
     },
     required: ["revision_summary", "data"]
   },
-
   desain_pembelajaran: {
     type: Type.OBJECT,
     properties: {
-      revision_summary: { type: Type.STRING, description: "Ringkasan singkat perubahan yang dilakukan." },
+      revision_summary: { type: Type.STRING },
       data: {
         type: Type.OBJECT,
         properties: {
@@ -101,11 +98,10 @@ const SECTION_SCHEMAS = {
     },
     required: ["revision_summary", "data"]
   },
-
   pengalaman_belajar: {
     type: Type.OBJECT,
     properties: {
-      revision_summary: { type: Type.STRING, description: "Ringkasan singkat perubahan yang dilakukan." },
+      revision_summary: { type: Type.STRING },
       data: {
         type: Type.ARRAY,
         items: {
@@ -140,11 +136,10 @@ const SECTION_SCHEMAS = {
     },
     required: ["revision_summary", "data"]
   },
-
   asesmen_dan_tindak_lanjut: {
     type: Type.OBJECT,
     properties: {
-      revision_summary: { type: Type.STRING, description: "Ringkasan singkat perubahan yang dilakukan." },
+      revision_summary: { type: Type.STRING },
       data: {
         type: Type.OBJECT,
         properties: {
@@ -172,11 +167,10 @@ const SECTION_SCHEMAS = {
     },
     required: ["revision_summary", "data"]
   },
-
   tindak_lanjut: {
     type: Type.OBJECT,
     properties: {
-      revision_summary: { type: Type.STRING, description: "Ringkasan singkat perubahan yang dilakukan." },
+      revision_summary: { type: Type.STRING },
       data: {
         type: Type.OBJECT,
         properties: {
@@ -196,68 +190,8 @@ Tugas Anda adalah merevisi HANYA bagian (section) dokumen yang diberikan sesuai 
 ATURAN REVISI TERARAH:
 1. Pertahankan elemen yang sudah baik dari data saat ini; ubah dan tingkatkan hanya bagian yang diminta guru.
 2. Jaga konsistensi penuh dengan ringkasan konteks modul (mata pelajaran, fase/kelas, topik, alokasi waktu).
-3. Tetap patuhi standar Pembelajaran Mendalam Kemendikdasmen 2025 (3 Pengalaman Belajar: Memahami-Mengaplikasi-Merefleksi, 3 Prinsip: Berkesadaran-Bermakna-Menggembirakan, 8 Dimensi Profil Lulusan, tanpa menyisipkan URL eksternal, dan tanpa nama pribadi murid).
-4. Tuliskan "revision_summary" dalam 1-2 kalimat bahasa Indonesia yang menjelaskan secara spesifik apa saja yang diperbarui.`;
-
-function isRetryableError(error) {
-  const status = error?.status || error?.code || error?.response?.status;
-  const message = String(error?.message || "").toLowerCase();
-
-  return (
-    status === 503 ||
-    status === 429 ||
-    message.includes("503") ||
-    message.includes("429") ||
-    message.includes("unavailable") ||
-    message.includes("high demand")
-  );
-}
-
-async function generateWithFallback(ai, primaryModel, requestPayload) {
-  try {
-    const response = await ai.models.generateContent({
-      ...requestPayload,
-      model: primaryModel
-    });
-    return { response, modelUsed: primaryModel };
-  } catch (error) {
-    if (isRetryableError(error) && primaryModel !== FALLBACK_MODEL) {
-      console.warn(
-        `[Auto-Fallback] Model utama (${primaryModel}) gagal (${error?.message}). Mencoba ulang dengan ${FALLBACK_MODEL}...`
-      );
-      const fallbackResponse = await ai.models.generateContent({
-        ...requestPayload,
-        model: FALLBACK_MODEL
-      });
-      return { response: fallbackResponse, modelUsed: FALLBACK_MODEL };
-    }
-    throw error;
-  }
-}
-
-function parseRequestBody(req) {
-  if (!req?.body) return { body: {}, error: null };
-  if (typeof req.body === "string") {
-    try {
-      const parsed = JSON.parse(req.body);
-      return { body: parsed && typeof parsed === "object" ? parsed : {}, error: null };
-    } catch {
-      return { body: null, error: "Format body permintaan bukan JSON yang valid." };
-    }
-  }
-  if (typeof req.body === "object") {
-    return { body: req.body, error: null };
-  }
-  return { body: null, error: "Format body permintaan tidak didukung." };
-}
-
-function cleanJsonText(rawText) {
-  return String(rawText || "")
-    .trim()
-    .replace(/^```(?:json)?\s*/i, "")
-    .replace(/\s*```$/i, "")
-    .trim();
-}
+3. Tetap patuhi standar Pembelajaran Mendalam Kemendikdasmen 2025 (3 Pengalaman Belajar, 3 Prinsip, 8 Dimensi Profil Lulusan, tanpa URL eksternal, tanpa nama pribadi murid).
+4. Tuliskan "revision_summary" dalam 1-2 kalimat bahasa Indonesia yang menjelaskan perubahan secara spesifik.`;
 
 function validateSectionPayload(sectionKey, data) {
   if (sectionKey === "pengalaman_belajar") {
@@ -271,89 +205,14 @@ function validateSectionPayload(sectionKey, data) {
   if (!data || typeof data !== "object" || Array.isArray(data)) {
     return `Data hasil revisi untuk section "${sectionKey}" bukan objek JSON valid.`;
   }
-
-  if (sectionKey === "identitas") {
-    const requiredFields = [
-      "satuan_pendidikan", "mata_pelajaran", "fase_kelas", "topik_materi",
-      "alokasi_waktu", "tahun_ajaran", "nama_penyusun", "nip_penyusun",
-      "nama_kepsek", "nip_kepsek", "tempat_tanggal"
-    ];
-    const missing = requiredFields.find((key) => typeof data[key] !== "string");
-    return missing ? `Field identitas "${missing}" hilang atau bukan teks.` : null;
-  }
-
-  if (sectionKey === "identifikasi") {
-    if (typeof data.asesmen_awal !== "string" || !Array.isArray(data.dimensi_profil_lulusan)) {
-      return "Bagian identifikasi hasil revisi tidak lengkap.";
-    }
-    return null;
-  }
-
-  if (sectionKey === "desain_pembelajaran") {
-    if (
-      typeof data.capaian_pembelajaran !== "string" ||
-      !Array.isArray(data.tujuan_pembelajaran) ||
-      !Array.isArray(data.pertanyaan_pemantik)
-    ) {
-      return "Bagian desain_pembelajaran hasil revisi tidak lengkap.";
-    }
-    return null;
-  }
-
-  if (sectionKey === "asesmen_dan_tindak_lanjut") {
-    if (
-      typeof data.asesmen_formatif !== "string" ||
-      typeof data.asesmen_sumatif !== "string" ||
-      !Array.isArray(data.tabel_kktp) ||
-      typeof data.remedial !== "string" ||
-      typeof data.pengayaan !== "string"
-    ) {
-      return "Bagian asesmen_dan_tindak_lanjut hasil revisi tidak lengkap.";
-    }
-    return null;
-  }
-
-  if (sectionKey === "tindak_lanjut") {
-    if (typeof data.remedial !== "string" || typeof data.pengayaan !== "string") {
-      return "Bagian tindak_lanjut hasil revisi tidak lengkap.";
-    }
-    return null;
-  }
-
   return null;
 }
 
-function getErrorInfo(error, selectedModel) {
-  const rawStatus = Number.isInteger(error?.status)
-    ? error.status
-    : Number.isInteger(error?.code)
-    ? error.code
-    : 500;
-  const statusCode = rawStatus >= 400 && rawStatus <= 599 ? rawStatus : 500;
-  const rawMsg = String(error?.message || "");
-
-  if (statusCode === 429 || /429|RESOURCE_EXHAUSTED|quota/i.test(rawMsg)) {
-    return {
-      statusCode: 429,
-      message: "Kuota permintaan Gemini API penuh (429). Silakan tunggu 15-30 detik lalu coba lagi."
-    };
-  }
-  if (statusCode === 404 || /NOT_FOUND/i.test(rawMsg)) {
-    return {
-      statusCode: 404,
-      message: `Model AI "${selectedModel}" tidak tersedia atau tidak ditemukan (404). Pilih model lain lalu coba kembali.`
-    };
-  }
-  return {
-    statusCode,
-    message: rawMsg || "Gagal memproses revisi section."
-  };
-}
-
 export default async function handler(req, res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  const corsCheck = applySecurityHeaders(req, res);
+  if (!corsCheck.allowed) {
+    return res.status(403).json({ success: false, error: "Origin tidak diizinkan." });
+  }
 
   if (req.method === "OPTIONS") return res.status(200).end();
   if (req.method !== "POST") {
@@ -368,35 +227,21 @@ export default async function handler(req, res) {
     });
   }
 
-  let selectedModel = DEFAULT_REVISE_MODEL;
-  let actualModelUsed = DEFAULT_REVISE_MODEL;
-
   try {
-    const { body, error: bodyError } = parseRequestBody(req);
+    const { body, error: bodyError, status: bodyStatus } = parseAndValidateBody(req);
     if (bodyError) {
-      return res.status(400).json({ success: false, error: bodyError });
+      return res.status(bodyStatus).json({ success: false, error: bodyError });
     }
 
-    const {
-      section_key,
-      current_section_data,
-      user_instruction,
-      lesson_context_summary,
-      ai_model
-    } = body || {};
-
-    const sectionKey = typeof section_key === "string" ? section_key.trim() : "";
+    const sectionKey = typeof body?.section_key === "string" ? body.section_key.trim() : "";
     if (!sectionKey || !Object.prototype.hasOwnProperty.call(SECTION_SCHEMAS, sectionKey)) {
-      return res.status(400).json({
-        success: false,
-        error: `section_key tidak valid: "${sectionKey}".`
-      });
+      return res.status(400).json({ success: false, error: `section_key tidak valid: "${sectionKey}".` });
     }
 
     if (
-      current_section_data === undefined ||
-      current_section_data === null ||
-      typeof current_section_data !== "object"
+      body?.current_section_data === undefined ||
+      body?.current_section_data === null ||
+      typeof body?.current_section_data !== "object"
     ) {
       return res.status(400).json({
         success: false,
@@ -404,22 +249,17 @@ export default async function handler(req, res) {
       });
     }
 
-    const instructionText = typeof user_instruction === "string" ? user_instruction.trim() : "";
+    const instructionText = typeof body?.user_instruction === "string" ? body.user_instruction.trim() : "";
     if (!instructionText) {
-      return res.status(400).json({
-        success: false,
-        error: "Instruksi revisi tidak boleh kosong."
-      });
+      return res.status(400).json({ success: false, error: "Instruksi revisi tidak boleh kosong." });
     }
 
     const contextSummary =
-      typeof lesson_context_summary === "string" && lesson_context_summary.trim()
-        ? lesson_context_summary.trim()
+      typeof body?.lesson_context_summary === "string" && body.lesson_context_summary.trim()
+        ? body.lesson_context_summary.trim()
         : "-";
 
-    const requestedModel = typeof ai_model === "string" ? ai_model.trim() : "";
-    selectedModel = ALLOWED_MODELS.has(requestedModel) ? requestedModel : DEFAULT_REVISE_MODEL;
-    actualModelUsed = selectedModel;
+    const modeInput = body?.ai_mode || body?.ai_model || "balanced";
 
     const prompt = `KONTEKS MODUL AJAR:
 ${contextSummary}
@@ -427,43 +267,30 @@ ${contextSummary}
 BAGIAN YANG DIREVISI: ${sectionKey}
 
 DATA SAAT INI (JSON):
-${JSON.stringify(current_section_data, null, 2)}
+${JSON.stringify(body.current_section_data, null, 2)}
 
 INSTRUKSI REVISI DARI GURU:
 "${instructionText}"
 
 Silakan hasilkan data revisi yang sudah disempurnakan sesuai skema JSON yang ditentukan.`;
 
-    const ai = new GoogleGenAI({ apiKey });
-
-    // Tanpa temperature, topP, atau topK sesuai spesifikasi Gemini 3.5+ / 3.8 / 4
-    const callResult = await generateWithFallback(ai, selectedModel, {
+    const callResult = await generateStructuredJSON({
+      apiKey,
+      modeInput,
       contents: prompt,
-      config: {
-        systemInstruction: SYSTEM_INSTRUCTION,
-        responseMimeType: "application/json",
-        responseSchema: SECTION_SCHEMAS[sectionKey]
-      }
+      systemInstruction: SYSTEM_INSTRUCTION,
+      responseSchema: SECTION_SCHEMAS[sectionKey]
     });
 
-    const response = callResult.response;
-    actualModelUsed = callResult.modelUsed;
-
-    const rawText = response.text;
-    if (!rawText || !rawText.trim()) {
-      throw new Error(`Respons kosong dari model ${actualModelUsed} saat merevisi section.`);
+    const rawText = callResult.response?.text || "";
+    if (!rawText.trim()) {
+      throw new Error("Respons kosong dari layanan AI saat merevisi section.");
     }
 
-    let parsed = null;
-    try {
-      parsed = JSON.parse(cleanJsonText(rawText));
-    } catch (parseErr) {
-      throw new Error(`Format JSON hasil revisi tidak valid: ${parseErr.message}`);
-    }
-
+    const parsed = JSON.parse(cleanJsonText(rawText));
     const validationError = validateSectionPayload(sectionKey, parsed?.data);
     if (validationError) {
-      throw new Error(validationError);
+      return res.status(502).json({ success: false, error: validationError });
     }
 
     const revisedData =
@@ -471,21 +298,20 @@ Silakan hasilkan data revisi yang sudah disempurnakan sesuai skema JSON yang dit
         ? [...parsed.data].sort((a, b) => (Number(a?.pertemuan_ke) || 0) - (Number(b?.pertemuan_ke) || 0))
         : parsed.data;
 
-    const revisionSummary =
-      typeof parsed.revision_summary === "string" && parsed.revision_summary.trim()
-        ? parsed.revision_summary.trim()
-        : "Perubahan berhasil disusun.";
-
     return res.status(200).json({
       success: true,
-      model_used: actualModelUsed,
+      mode_used: callResult.modeUsed,
+      model_used: callResult.modelUsed,
       section_key: sectionKey,
-      revision_summary: revisionSummary,
+      revision_summary:
+        typeof parsed.revision_summary === "string" && parsed.revision_summary.trim()
+          ? parsed.revision_summary.trim()
+          : "Perubahan berhasil disusun.",
       revised_data: revisedData
     });
   } catch (error) {
-    console.error("Error api/revise-section:", error);
-    const { statusCode, message } = getErrorInfo(error, actualModelUsed);
+    console.error("[api/revise-section] Error:", error?.message || "Unknown error");
+    const { statusCode, message } = formatPublicError(error, "Gagal memproses revisi section.");
     return res.status(statusCode).json({ success: false, error: message });
   }
 }
