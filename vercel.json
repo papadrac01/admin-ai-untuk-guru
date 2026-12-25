@@ -6,7 +6,7 @@
     "api/revise-section.js": {
       "maxDuration": 60
     },
-    "api/generate-assessment.js": {
+    "api/generate-curriculum.js": {
       "maxDuration": 60
     }
   }
