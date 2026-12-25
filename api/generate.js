@@ -1,13 +1,13 @@
-import { GoogleGenAI, Type } from "@google/genai";
+import { Type } from "@google/genai";
+import {
+  applySecurityHeaders,
+  parseAndValidateBody,
+  cleanJsonText,
+  generateStructuredJSON,
+  formatPublicError
+} from "./_lib/gemini.js";
 
-const PROMPT_VERSION = "pm-kemendikdasmen-2025-v1.1";
-const DEFAULT_MODEL = "gemini-3.8-flash";
-const FALLBACK_MODEL = "gemini-3.5-flash-lite";
-const ALLOWED_MODELS = new Set([
-  "gemini-3.8-flash",
-  "gemini-3.5-flash-lite",
-  "gemini-4-hydrogen"
-]);
+const PROMPT_VERSION = "pm-kemendikdasmen-2025-v1.2";
 
 const SYSTEM_INSTRUCTION = `Anda adalah Pakar Kurikulum Nasional dan Spesialis Pengembang Perangkat Ajar Kementerian Pendidikan Dasar dan Menengah (Kemendikdasmen) Edisi Revisi 2025 untuk Kurikulum Merdeka dengan pendekatan Pembelajaran Mendalam (Deep Learning).
 
@@ -38,15 +38,14 @@ ATURAN WAJIB:
    - Tabel KKTP memuat minimal 3 indikator kriteria penilaian yang selaras langsung dengan TP dengan rubrik 4 tingkat (Perlu Bimbingan, Cukup, Baik, Sangat Baik).
    - Rencana Remedial dan Pengayaan operasional sesuai materi.
 5. Catatan Review Guru (review_notes):
-   - Berikan 3-4 poin catatan singkat hal-hal yang perlu diverifikasi guru sebelum mencetak (misal: kesesuaian alokasi waktu dengan kondisi kelas, ketersediaan alat peraga/media digital, atau penyesuaian diferensiasi).`;
+   - Berikan 3-4 poin catatan singkat hal-hal yang perlu diverifikasi guru sebelum mencetak.`;
 
 const GENERATE_RESPONSE_SCHEMA = {
   type: Type.OBJECT,
   properties: {
     review_notes: {
       type: Type.ARRAY,
-      items: { type: Type.STRING },
-      description: "3-4 catatan hal penting yang perlu ditinjau dan divalidasi guru."
+      items: { type: Type.STRING }
     },
     identifikasi: {
       type: Type.OBJECT,
@@ -82,15 +81,9 @@ const GENERATE_RESPONSE_SCHEMA = {
       type: Type.OBJECT,
       properties: {
         capaian_pembelajaran: { type: Type.STRING },
-        tujuan_pembelajaran: {
-          type: Type.ARRAY,
-          items: { type: Type.STRING }
-        },
+        tujuan_pembelajaran: { type: Type.ARRAY, items: { type: Type.STRING } },
         pemahaman_bermakna: { type: Type.STRING },
-        pertanyaan_pemantik: {
-          type: Type.ARRAY,
-          items: { type: Type.STRING }
-        },
+        pertanyaan_pemantik: { type: Type.ARRAY, items: { type: Type.STRING } },
         praktik_pedagogis: { type: Type.STRING },
         kemitraan_pembelajaran: { type: Type.STRING },
         lingkungan_pembelajaran: { type: Type.STRING },
@@ -178,66 +171,6 @@ const GENERATE_RESPONSE_SCHEMA = {
   ]
 };
 
-function isRetryableError(error) {
-  const status = error?.status || error?.code || error?.response?.status;
-  const message = String(error?.message || "").toLowerCase();
-
-  return (
-    status === 503 ||
-    status === 429 ||
-    message.includes("503") ||
-    message.includes("429") ||
-    message.includes("unavailable") ||
-    message.includes("high demand")
-  );
-}
-
-async function generateWithFallback(ai, primaryModel, requestPayload) {
-  try {
-    const response = await ai.models.generateContent({
-      ...requestPayload,
-      model: primaryModel
-    });
-    return { response, modelUsed: primaryModel };
-  } catch (error) {
-    if (isRetryableError(error) && primaryModel !== FALLBACK_MODEL) {
-      console.warn(
-        `[Auto-Fallback] Model utama (${primaryModel}) gagal (${error?.message}). Mencoba ulang dengan ${FALLBACK_MODEL}...`
-      );
-      const fallbackResponse = await ai.models.generateContent({
-        ...requestPayload,
-        model: FALLBACK_MODEL
-      });
-      return { response: fallbackResponse, modelUsed: FALLBACK_MODEL };
-    }
-    throw error;
-  }
-}
-
-function parseRequestBody(req) {
-  if (!req?.body) return { body: {}, error: null };
-  if (typeof req.body === "string") {
-    try {
-      const parsed = JSON.parse(req.body);
-      return { body: parsed && typeof parsed === "object" ? parsed : {}, error: null };
-    } catch {
-      return { body: null, error: "Format body permintaan bukan JSON yang valid." };
-    }
-  }
-  if (typeof req.body === "object") {
-    return { body: req.body, error: null };
-  }
-  return { body: null, error: "Format body permintaan tidak didukung." };
-}
-
-function cleanJsonText(rawText) {
-  return String(rawText || "")
-    .trim()
-    .replace(/^```(?:json)?\s*/i, "")
-    .replace(/\s*```$/i, "")
-    .trim();
-}
-
 function validateModulePayload(data, expectedMeetings) {
   if (!data || typeof data !== "object" || Array.isArray(data)) {
     return "Payload bukan objek JSON.";
@@ -258,11 +191,8 @@ function validateModulePayload(data, expectedMeetings) {
   ) {
     return "Bagian desain_pembelajaran tidak lengkap.";
   }
-  if (!Array.isArray(data.pengalaman_belajar) || data.pengalaman_belajar.length === 0) {
-    return "Array pengalaman_belajar kosong.";
-  }
-  if (data.pengalaman_belajar.length !== expectedMeetings) {
-    return `Jumlah pertemuan (${data.pengalaman_belajar.length}) tidak sesuai permintaan (${expectedMeetings}).`;
+  if (!Array.isArray(data.pengalaman_belajar) || data.pengalaman_belajar.length !== expectedMeetings) {
+    return `Jumlah pertemuan tidak sesuai permintaan (${expectedMeetings}).`;
   }
   if (
     !data.asesmen_dan_tindak_lanjut ||
@@ -276,37 +206,11 @@ function validateModulePayload(data, expectedMeetings) {
   return null;
 }
 
-function getErrorInfo(error, selectedModel) {
-  const rawStatus = Number.isInteger(error?.status)
-    ? error.status
-    : Number.isInteger(error?.code)
-    ? error.code
-    : 500;
-  const statusCode = rawStatus >= 400 && rawStatus <= 599 ? rawStatus : 500;
-  const rawMsg = String(error?.message || "");
-
-  if (statusCode === 429 || /429|RESOURCE_EXHAUSTED|quota/i.test(rawMsg)) {
-    return {
-      statusCode: 429,
-      message: "Batas kuota permintaan Gemini API sementara tercapai (429). Tunggu 15-30 detik lalu coba lagi."
-    };
-  }
-  if (statusCode === 404 || /NOT_FOUND/i.test(rawMsg)) {
-    return {
-      statusCode: 404,
-      message: `Model AI "${selectedModel}" tidak tersedia atau tidak ditemukan (404). Pilih model lain lalu coba kembali.`
-    };
-  }
-  return {
-    statusCode,
-    message: rawMsg || "Terjadi kesalahan pada server saat membuat draf modul ajar."
-  };
-}
-
 export default async function handler(req, res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  const corsCheck = applySecurityHeaders(req, res);
+  if (!corsCheck.allowed) {
+    return res.status(403).json({ success: false, error: "Origin tidak diizinkan." });
+  }
 
   if (req.method === "OPTIONS") return res.status(200).end();
   if (req.method !== "POST") {
@@ -321,13 +225,10 @@ export default async function handler(req, res) {
     });
   }
 
-  let selectedModel = DEFAULT_MODEL;
-  let actualModelUsed = DEFAULT_MODEL;
-
   try {
-    const { body, error: bodyError } = parseRequestBody(req);
+    const { body, error: bodyError, status: bodyStatus } = parseAndValidateBody(req);
     if (bodyError) {
-      return res.status(400).json({ success: false, error: bodyError });
+      return res.status(bodyStatus).json({ success: false, error: bodyError });
     }
 
     const wizardInput = body?.wizard_input;
@@ -342,10 +243,7 @@ export default async function handler(req, res) {
       });
     }
 
-    const requestedModel = typeof wizardInput.aiModel === "string" ? wizardInput.aiModel.trim() : "";
-    selectedModel = ALLOWED_MODELS.has(requestedModel) ? requestedModel : DEFAULT_MODEL;
-    actualModelUsed = selectedModel;
-
+    const modeInput = wizardInput.aiMode || wizardInput.aiModel || "balanced";
     const totalPertemuan = Math.min(Math.max(parseInt(wizardInput.jumlahPertemuan, 10) || 2, 1), 6);
     const jpText = typeof wizardInput.jpPerPertemuan === "string" && wizardInput.jpPerPertemuan.trim()
       ? wizardInput.jpPerPertemuan.trim()
@@ -372,68 +270,51 @@ export default async function handler(req, res) {
 
 Pastikan array "pengalaman_belajar" memuat TEPAT ${totalPertemuan} objek pertemuan secara berurutan.`;
 
-    const ai = new GoogleGenAI({ apiKey });
-
-    // Tanpa temperature, topP, atau topK sesuai spesifikasi Gemini 3.5+ / 3.8 / 4
-    const initialCall = await generateWithFallback(ai, selectedModel, {
+    const initialCall = await generateStructuredJSON({
+      apiKey,
+      modeInput,
       contents: userPrompt,
-      config: {
-        systemInstruction: SYSTEM_INSTRUCTION,
-        responseMimeType: "application/json",
-        responseSchema: GENERATE_RESPONSE_SCHEMA
-      }
+      systemInstruction: SYSTEM_INSTRUCTION,
+      responseSchema: GENERATE_RESPONSE_SCHEMA
     });
 
-    const response = initialCall.response;
-    actualModelUsed = initialCall.modelUsed;
-
-    const rawText = response.text;
-    if (!rawText || !rawText.trim()) {
-      throw new Error(`Respons kosong dari model ${actualModelUsed}.`);
+    let actualModelUsed = initialCall.modelUsed;
+    let modeUsed = initialCall.modeUsed;
+    let rawText = initialCall.response?.text || "";
+    if (!rawText.trim()) {
+      throw new Error("Respons kosong dari layanan AI.");
     }
 
     let parsedData = null;
     let validationError = null;
-
     try {
       parsedData = JSON.parse(cleanJsonText(rawText));
       validationError = validateModulePayload(parsedData, totalPertemuan);
-    } catch (parseErr) {
-      validationError = `Format JSON tidak valid: ${parseErr.message}`;
+    } catch {
+      validationError = "Format JSON tidak valid.";
     }
 
-    // Maksimal 1x Repair Attempt otomatis jika validasi struktur gagal
     if (validationError) {
-      console.warn("Memulai 1x repair attempt karena:", validationError);
       const repairPrompt = `Output JSON sebelumnya gagal melewati pemeriksaan struktur dengan alasan: "${validationError}".
 Perbaiki JSON berikut agar 100% valid, lengkap, dan memiliki tepat ${totalPertemuan} item pada "pengalaman_belajar":\n\n${rawText}`;
 
-      const repairCall = await generateWithFallback(ai, actualModelUsed, {
+      const repairCall = await generateStructuredJSON({
+        apiKey,
+        modeInput: actualModelUsed,
         contents: repairPrompt,
-        config: {
-          systemInstruction: SYSTEM_INSTRUCTION,
-          responseMimeType: "application/json",
-          responseSchema: GENERATE_RESPONSE_SCHEMA
-        }
+        systemInstruction: SYSTEM_INSTRUCTION,
+        responseSchema: GENERATE_RESPONSE_SCHEMA,
+        maxRetries: 0
       });
-
-      const repairResponse = repairCall.response;
       actualModelUsed = repairCall.modelUsed;
-
-      const repairedText = repairResponse.text;
-      if (!repairedText || !repairedText.trim()) {
-        throw new Error(`Respons perbaikan kosong dari model ${actualModelUsed}.`);
-      }
-
-      try {
-        parsedData = JSON.parse(cleanJsonText(repairedText));
-      } catch (repairParseErr) {
-        throw new Error(`Format JSON perbaikan tidak valid: ${repairParseErr.message}`);
-      }
-
+      const repairedText = repairCall.response?.text || "";
+      parsedData = JSON.parse(cleanJsonText(repairedText));
       const secondValidation = validateModulePayload(parsedData, totalPertemuan);
       if (secondValidation) {
-        throw new Error(`Struktur modul gagal divalidasi setelah perbaikan otomatis: ${secondValidation}`);
+        return res.status(502).json({
+          success: false,
+          error: `Struktur modul gagal divalidasi: ${secondValidation}`
+        });
       }
     }
 
@@ -447,6 +328,7 @@ Perbaiki JSON berikut agar 100% valid, lengkap, dan memiliki tepat ${totalPertem
     return res.status(200).json({
       success: true,
       metadata: {
+        mode_used: modeUsed,
         model_used: actualModelUsed,
         generated_at: new Date().toISOString(),
         prompt_version: PROMPT_VERSION,
@@ -455,8 +337,11 @@ Perbaiki JSON berikut agar 100% valid, lengkap, dan memiliki tepat ${totalPertem
       data: moduleSections
     });
   } catch (error) {
-    console.error("Error api/generate:", error);
-    const { statusCode, message } = getErrorInfo(error, actualModelUsed);
+    console.error("[api/generate] Error:", error?.message || "Unknown error");
+    const { statusCode, message } = formatPublicError(
+      error,
+      "Terjadi kesalahan pada server saat membuat draf modul ajar."
+    );
     return res.status(statusCode).json({ success: false, error: message });
   }
 }
