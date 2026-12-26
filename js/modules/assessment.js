@@ -1,29 +1,29 @@
 /**
- * MejaGuru — Modul Penilaian & Evaluasi Terpadu (Fase 3)
+ * MejaGuru — Modul Penilaian & Evaluasi Terpadu (Assessment)
  * File: js/modules/assessment.js
+ * Global: window.MejaGuruAssessment
  *
- * Fitur utama:
- * 1. Kisi-kisi & Editor Butir Soal terstruktur per item (terkoneksi ke TP, mendukung PG, PGK MCMA,
- *    PGK Benar-Salah, Isian Singkat, dan Essay).
- * 2. Rubrik KKTP 4 Tingkat (PB: Perlu Bimbingan, C: Cukup, B: Baik, SB: Sangat Baik).
- * 3. Daftar Nilai Lokal (input manual / tempel massal dari Excel/Sheets) yang tersimpan di IndexedDB.
- * 4. Kalkulasi statistik 100% JavaScript deterministik (tanpa AI):
- *    - Skor total & nilai akhir skala 0-100
- *    - Ketuntasan klasikal (jumlah & persentase murid >= KKM/KKTP)
- *    - Tingkat kesukaran butir soal (p = rata-rata skor / skor maks) -> Mudah / Sedang / Sukar
- *    - Rekap ketercapaian per TP
- *    - Pengelompokan kategori murid (PB / C / B / SB)
- * 5. Draf Program Remedial & Pengayaan (privasi terjaga: HANYA mengirim agregat jumlah murid & indikator TP lemah, TANPA nama asli murid).
+ * Isolasi Penuh:
+ * - Mount & delegasi event HANYA di dalam #asm-view / #assessmentMount
+ * - Namespace: awalan asm- (`data-asm-tab`, `data-asm-action`)
+ * - 100% berbasis ID tetap lewat window.AppStore & window.EventBus
+ * - ownerKey: "assessment" pada EventBus.on(...)
+ * - Nol ketergantungan dengan attendance.js
+ * - Zero student names sent to AI (piiCheckAndScrub pada teks bebas)
  */
-(() => {
+(function (global) {
   "use strict";
 
+  const OWNER_KEY = "assessment";
+  const DOC_TYPE = "instrumen_asesmen";
+  const MAX_SNAPSHOTS = 10;
+
   const ITEM_TYPES = [
-    { value: "pg", label: "Pilihan Ganda (PG)", defaultMax: 1 },
-    { value: "pgk_mcma", label: "PGK MCMA", defaultMax: 2 },
-    { value: "pgk_bs", label: "PGK Benar-Salah", defaultMax: 2 },
-    { value: "isian", label: "Isian Singkat", defaultMax: 2 },
-    { value: "essay", label: "Uraian / Essay", defaultMax: 4 }
+    { value: "PG", label: "Pilihan Ganda (PG)", defaultWeight: 1 },
+    { value: "PGK_MCMA", label: "PGK MCMA", defaultWeight: 2 },
+    { value: "PGK_BS", label: "PGK Benar-Salah", defaultWeight: 2 },
+    { value: "ISIAN", label: "Isian Singkat", defaultWeight: 2 },
+    { value: "ESSAY", label: "Uraian / Essay", defaultWeight: 4 }
   ];
 
   const KKTP_LEVELS = [
@@ -33,47 +33,83 @@
     { code: "SB", label: "Sangat Baik", min: 90, max: 100, badge: "bg-emerald-50 text-emerald-700 border-emerald-200" }
   ];
 
-  let state = {
-    activeTab: "kisi", // "kisi" | "kktp" | "nilai" | "analisis" | "tindak_lanjut"
-    classId: "",
-    subjectId: "",
-    assessmentTitle: "Asesmen Sumatif",
-    kktpThreshold: 75,
-    items: [
-      { id: "q1", number: 1, type: "pg", tp_code: "TP.1", indicator: "", max_score: 1, key_answer: "A" },
-      { id: "q2", number: 2, type: "pg", tp_code: "TP.1", indicator: "", max_score: 1, key_answer: "B" }
-    ],
-    rubric: {
-      PB: "Belum mampu menjelaskan konsep dasar dan masih memerlukan bimbingan penuh.",
-      C: "Mampu menjelaskan sebagian konsep dasar dengan bantuan minimal.",
-      B: "Mampu menjelaskan konsep dengan tepat dan menerapkannya pada konteks sederhana.",
-      SB: "Mampu menganalisis, menerapkan konsep secara mandiri, dan memberikan contoh nyata."
-    },
-    scoreMatrix: {}, // { [studentId]: { [itemId]: number } }
-    remedialDraft: ""
+  const MODE_TO_MODEL = {
+    cepat: "gemini-3.5-flash-lite",
+    seimbang: "gemini-3.8-flash",
+    mendalam: "gemini-4-hydrogen"
   };
 
-  let containerEl = null;
+  const state = {
+    initialized: false,
+    mode: "wizard", // "wizard" | "editor"
+    wizardStep: 1, // 1 | 2 | 3
+    activeTab: "kisi", // "kisi" | "soal" | "kunci" | "nilai" | "tindaklanjut"
+    context: {
+      academic_year_id: "",
+      semester_id: "",
+      class_id: "",
+      subject_id: ""
+    },
+    classInfo: null,
+    subjects: [],
+    subjectInfo: null,
+    teacherProfile: null,
+    schoolInfo: null,
+    students: [],
+    tpList: [],
+    // Konfigurasi Wizard Langkah 2
+    selectedSubjectId: "",
+    selectedTpIds: [],
+    config: {
+      title: "Asesmen Sumatif Lingkup Materi",
+      jenis: "Sumatif",
+      kktp: 75,
+      ai_mode: "seimbang",
+      include_kisi: true,
+      include_soal: true,
+      include_kunci: true,
+      include_lkpd: true,
+      include_kktp: true,
+      counts: { PG: 5, PGK_MCMA: 2, PGK_BS: 2, ISIAN: 2, ESSAY: 2 },
+      weights: { PG: 1, PGK_MCMA: 2, PGK_BS: 2, ISIAN: 2, ESSAY: 4 }
+    },
+    // State Generate Bertahap (Langkah 3)
+    targetDocId: "",
+    abortController: null,
+    isGenerating: false,
+    progressText: "",
+    progressPct: 0,
+    failedStage: null,
+    stagedDraft: {
+      kisi_kisi: [],
+      soal_kunci: [],
+      lkpd: "",
+      kktp_rubric: null
+    },
+    showPreviewModal: false,
+    // Dokumen Aktif (5 Sub-Tab)
+    docId: "",
+    docData: {
+      kisi_kisi: [],
+      soal: [],
+      lkpd: "",
+      kktp_rubric: {
+        PB: "Belum mampu menjelaskan konsep dasar dan memerlukan bimbingan penuh.",
+        C: "Mampu menjelaskan sebagian konsep dasar dengan bantuan minimal.",
+        B: "Mampu menjelaskan konsep dengan tepat pada konteks sederhana.",
+        SB: "Mampu menganalisis dan menerapkan konsep secara mandiri serta memberi contoh nyata."
+      },
+      remedial_draft: ""
+    },
+    scoreMatrix: {}, // { [studentId]: { [itemId]: number|"" } }
+    snapshots: [],
+    chartInstance: null,
+    saveTimer: null
+  };
 
-  function storage() {
-    if (!window.MejaGuruStorage) {
-      throw new Error("MejaGuruStorage (js/core/storage.js) belum dimuat.");
-    }
-    return window.MejaGuruStorage;
-  }
-
-  function shell() {
-    return window.MejaGuruShell || null;
-  }
-
-  function toast(msg, type = "info") {
-    if (shell() && typeof shell().showToast === "function") {
-      shell().showToast(msg, type);
-    } else {
-      console.log(`[MejaGuruAssessment:${type}] ${msg}`);
-    }
-  }
-
+  /* ------------------------------------------------------------------ */
+  /* 1. UTILITAS UMUM                                                    */
+  /* ------------------------------------------------------------------ */
   function escapeHtml(str) {
     return String(str ?? "")
       .replace(/&/g, "&amp;")
@@ -83,43 +119,172 @@
       .replace(/'/g, "&#39;");
   }
 
-  function ensureContainer() {
-    if (containerEl) return containerEl;
-    containerEl = document.getElementById("viewAssessment");
-    if (!containerEl) {
-      containerEl = document.createElement("div");
-      containerEl.id = "viewAssessment";
-      containerEl.className = "hidden min-h-screen flex-col bg-slate-100 lg:pl-[240px] pb-20 md:pb-8";
-      document.body.appendChild(containerEl);
+  function genId(prefix = "asm") {
+    if (global.crypto && typeof global.crypto.randomUUID === "function") {
+      return `${prefix}_${global.crypto.randomUUID().slice(0, 8)}`;
     }
-    return containerEl;
+    return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
   }
 
-  function hideOtherViews() {
-    [
-      "viewDashboard",
-      "viewAttendance",
-      "viewCurriculum",
-      "viewJournal",
-      "viewWizard",
-      "viewEditor",
-      "viewMasterData",
-      "viewDocumentCenter"
-    ].forEach((id) => {
-      const el = document.getElementById(id);
-      if (el) {
-        el.classList.add("hidden");
-        el.classList.remove("flex");
-      }
+  function toast(msg, type = "info") {
+    if (global.MejaGuruUI && typeof global.MejaGuruUI.toast === "function") {
+      global.MejaGuruUI.toast(msg, type);
+    } else {
+      console.log(`[Asesmen][${type}]`, msg);
+    }
+  }
+
+  async function confirmModal(opts) {
+    if (global.MejaGuruUI && typeof global.MejaGuruUI.confirmModal === "function") {
+      return global.MejaGuruUI.confirmModal(opts);
+    }
+    return false;
+  }
+
+  function getViewRoot() {
+    return document.getElementById("asm-view");
+  }
+
+  function getMount() {
+    return document.getElementById("assessmentMount");
+  }
+
+  function getTotalConfiguredItems() {
+    return Object.values(state.config.counts).reduce((s, n) => s + (Math.max(0, Number(n) || 0)), 0);
+  }
+
+  function getTodayIndonesian() {
+    const months = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+    const d = new Date();
+    return `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
+  }
+
+  function sanitizeFilename(str) {
+    return String(str || "Asesmen")
+      .normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[\\/:*?"<>|\x00-\x1f]+/g, "")
+      .replace(/\s+/g, "_")
+      .slice(0, 60) || "Asesmen";
+  }
+
+  function downloadBlob(blob, filename) {
+    if (typeof global.saveAs === "function") {
+      global.saveAs(blob, filename);
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 2. PEMUATAN & PENYIMPANAN VIA AppStore                              */
+  /* ------------------------------------------------------------------ */
+  async function loadAllData() {
+    if (!global.AppStore) return;
+    const ctx = await global.AppStore.getActiveContext();
+    state.context = {
+      academic_year_id: ctx.academic_year_id || "",
+      semester_id: ctx.semester_id || "",
+      class_id: ctx.class_id || "",
+      subject_id: ctx.subject_id || ""
+    };
+
+    state.teacherProfile = await global.AppStore.getTeacherProfile();
+    state.schoolInfo = await global.AppStore.getSchool();
+
+    const classes = await global.AppStore.getClasses();
+    state.classInfo = classes.find((c) => c.id === state.context.class_id) || null;
+
+    if (!state.classInfo) {
+      state.subjects = [];
+      state.subjectInfo = null;
+      state.students = [];
+      state.tpList = [];
+      return;
+    }
+
+    state.subjects = (await global.AppStore.getSubjectsByClass(state.classInfo.id)) || [];
+    if (!state.selectedSubjectId || !state.subjects.some((s) => s.id === state.selectedSubjectId)) {
+      state.selectedSubjectId = state.context.subject_id && state.subjects.some((s) => s.id === state.context.subject_id)
+        ? state.context.subject_id
+        : (state.subjects[0]?.id || "");
+    }
+    state.subjectInfo = state.subjects.find((s) => s.id === state.selectedSubjectId) || null;
+
+    state.students = (await global.AppStore.getStudentsByClass(state.classInfo.id)) || [];
+
+    if (state.subjectInfo && typeof global.AppStore.getTPsBySubject === "function") {
+      state.tpList = (await global.AppStore.getTPsBySubject(state.subjectInfo.id, state.context.semester_id)) || [];
+    } else {
+      state.tpList = [];
+    }
+
+    // Muat skor tersimpan jika ada docId
+    if (state.docId && typeof global.AppStore.getAssessmentScores === "function") {
+      const saved = await global.AppStore.getAssessmentScores(state.classInfo.id, state.docId);
+      if (saved && typeof saved === "object") state.scoreMatrix = saved;
+    }
+  }
+
+  function pushSnapshot() {
+    state.snapshots.unshift({
+      saved_at: new Date().toISOString(),
+      data: JSON.parse(JSON.stringify(state.docData))
     });
+    if (state.snapshots.length > MAX_SNAPSHOTS) state.snapshots.length = MAX_SNAPSHOTS;
   }
 
-  // ===================================================================
-  // KALKULASI DETERMINISTIK (100% JS MURNI, TANPA AI)
-  // ===================================================================
+  async function persistDocumentNow() {
+    clearTimeout(state.saveTimer);
+    state.saveTimer = null;
+    if (!global.AppStore || !state.classInfo || !state.subjectInfo) return;
+    if (!state.docId) state.docId = genId("doc_asm");
+
+    const record = {
+      id: state.docId,
+      doc_type: DOC_TYPE,
+      title: state.config.title || "Instrumen Asesmen",
+      academic_year_id: state.context.academic_year_id,
+      semester_id: state.context.semester_id,
+      class_id: state.classInfo.id,
+      subject_id: state.subjectInfo.id,
+      tp_ids: [...state.selectedTpIds],
+      kktp_threshold: Number(state.config.kktp) || 75,
+      data: state.docData,
+      updated_at: new Date().toISOString()
+    };
+
+    if (typeof global.AppStore.saveDocument === "function") {
+      await global.AppStore.saveDocument(record);
+    }
+    if (typeof global.AppStore.saveAssessmentScores === "function") {
+      await global.AppStore.saveAssessmentScores(state.classInfo.id, state.docId, state.scoreMatrix);
+    }
+    if (global.MejaGuruUI?.setSaveStatus) {
+      global.MejaGuruUI.setSaveStatus("saved", "Asesmen tersimpan aman di perangkat");
+    }
+  }
+
+  function persistDocumentDebounced() {
+    clearTimeout(state.saveTimer);
+    state.saveTimer = setTimeout(() => {
+      persistDocumentNow();
+    }, 400);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 3. KALKULASI DETERMINISTIK (100% JS MURNI, TANPA AI)                */
+  /* ------------------------------------------------------------------ */
   function classifyLevel(score100) {
     if (score100 >= 90) return "SB";
-    if (score100 >= 75) return "B";
+    if (score100 >= Number(state.config.kktp || 75)) return "B";
     if (score100 >= 61) return "C";
     return "PB";
   }
@@ -130,55 +295,45 @@
     return { label: "Sukar", badge: "bg-rose-50 text-rose-700 border-rose-200" };
   }
 
-  function computeAnalytics(students) {
-    const totalMaxScore = state.items.reduce((sum, it) => sum + (Number(it.max_score) || 0), 0);
-    const studentRows = [];
+  function computeAnalytics() {
+    const items = state.docData.soal || [];
+    const totalMaxScore = items.reduce((s, it) => s + (Math.max(1, Number(it.bobot) || 1)), 0);
     const levelCounts = { PB: 0, C: 0, B: 0, SB: 0 };
 
-    for (const stu of students) {
-      const scoresObj = state.scoreMatrix[stu.id] || {};
+    const studentRows = state.students.map((stu) => {
+      const sObj = state.scoreMatrix[stu.id] || {};
       let rawTotal = 0;
-      for (const it of state.items) {
-        const val = Number(scoresObj[it.id]);
-        if (!Number.isNaN(val)) {
-          rawTotal += Math.max(0, Math.min(Number(it.max_score) || 0, val));
+      items.forEach((it) => {
+        const maxS = Math.max(1, Number(it.bobot) || 1);
+        const v = Number(sObj[it.id]);
+        if (!Number.isNaN(v) && sObj[it.id] !== "" && sObj[it.id] !== undefined) {
+          rawTotal += Math.max(0, Math.min(maxS, v));
         }
-      }
+      });
       const finalScore = totalMaxScore > 0 ? Math.round((rawTotal / totalMaxScore) * 100) : 0;
       const level = classifyLevel(finalScore);
-      const passed = finalScore >= Number(state.kktpThreshold || 75);
+      const passed = finalScore >= Number(state.config.kktp || 75);
       levelCounts[level] += 1;
-      studentRows.push({
-        id: stu.id,
-        name: stu.name,
-        rawTotal,
-        finalScore,
-        level,
-        passed
-      });
-    }
+      return { id: stu.id, name: stu.name, rawTotal, finalScore, level, passed };
+    });
 
     const totalStudents = studentRows.length;
     const passedCount = studentRows.filter((r) => r.passed).length;
     const classicalMasteryPct = totalStudents > 0 ? Math.round((passedCount / totalStudents) * 100) : 0;
-    const averageScore =
-      totalStudents > 0
-        ? Math.round(studentRows.reduce((s, r) => s + r.finalScore, 0) / totalStudents)
-        : 0;
+    const averageScore = totalStudents > 0 ? Math.round(studentRows.reduce((s, r) => s + r.finalScore, 0) / totalStudents) : 0;
 
-    // Tingkat kesukaran per butir soal (p = rata-rata skor / skor maks)
-    const itemStats = state.items.map((it) => {
-      const maxS = Number(it.max_score) || 1;
-      let sumItem = 0;
-      let countFilled = 0;
-      for (const stu of students) {
-        const v = Number(state.scoreMatrix[stu.id]?.[it.id]);
-        if (!Number.isNaN(v)) {
-          sumItem += Math.max(0, Math.min(maxS, v));
-          countFilled += 1;
+    const itemStats = items.map((it) => {
+      const maxS = Math.max(1, Number(it.bobot) || 1);
+      let sum = 0;
+      let count = 0;
+      state.students.forEach((stu) => {
+        const raw = state.scoreMatrix[stu.id]?.[it.id];
+        if (raw !== "" && raw !== undefined && !Number.isNaN(Number(raw))) {
+          sum += Math.max(0, Math.min(maxS, Number(raw)));
+          count += 1;
         }
-      }
-      const mean = countFilled > 0 ? sumItem / countFilled : 0;
+      });
+      const mean = count > 0 ? sum / count : 0;
       const pIndex = maxS > 0 ? mean / maxS : 0;
       return {
         ...it,
@@ -188,474 +343,868 @@
       };
     });
 
-    // Rekap ketercapaian per TP
     const tpMap = new Map();
-    for (const ist of itemStats) {
-      const tpKey = String(ist.tp_code || "UMUM").trim().toUpperCase();
-      if (!tpMap.has(tpKey)) {
-        tpMap.set(tpKey, { tp_code: tpKey, itemCount: 0, sumP: 0, indicator: ist.indicator || "" });
-      }
+    itemStats.forEach((ist) => {
+      const tpKey = String(ist.tp_kode || ist.tp_id || "UMUM").trim();
+      if (!tpMap.has(tpKey)) tpMap.set(tpKey, { tp_kode: tpKey, indikator: ist.indikator || "", count: 0, sumP: 0 });
       const entry = tpMap.get(tpKey);
-      entry.itemCount += 1;
+      entry.count += 1;
       entry.sumP += ist.pIndex;
-      if (!entry.indicator && ist.indicator) entry.indicator = ist.indicator;
-    }
-
+    });
     const tpStats = [...tpMap.values()].map((t) => {
-      const avgMastery = t.itemCount > 0 ? Math.round((t.sumP / t.itemCount) * 100) : 0;
-      return {
-        ...t,
-        avgMasteryPct: avgMastery,
-        isWeak: avgMastery < Number(state.kktpThreshold || 75)
-      };
+      const pct = t.count > 0 ? Math.round((t.sumP / t.count) * 100) : 0;
+      return { ...t, avgMasteryPct: pct, isWeak: pct < Number(state.config.kktp || 75) };
     });
 
-    return {
-      totalMaxScore,
-      totalStudents,
-      passedCount,
-      failedCount: totalStudents - passedCount,
-      classicalMasteryPct,
-      averageScore,
-      levelCounts,
-      studentRows,
-      itemStats,
-      tpStats
-    };
+    return { totalMaxScore, totalStudents, passedCount, classicalMasteryPct, averageScore, levelCounts, studentRows, itemStats, tpStats };
   }
 
-  /**
-   * Membangun payload anonim (TANPA nama asli murid) untuk draf Remedial & Pengayaan
-   */
-  function buildAnonymousRemedialPayload(analytics) {
-    const weakTps = analytics.tpStats
-      .filter((t) => t.isWeak)
-      .map((t) => ({
-        kode_tp: t.tp_code,
-        ketercapaian_persen: t.avgMasteryPct,
-        indikator: t.indicator || "-"
-      }));
-
-    return {
-      judul_asesmen: state.assessmentTitle,
-      kktp: state.kktpThreshold,
-      ringkasan_anonim: {
-        total_murid: analytics.totalStudents,
-        jumlah_pb: analytics.levelCounts.PB,
-        jumlah_c: analytics.levelCounts.C,
-        jumlah_b: analytics.levelCounts.B,
-        jumlah_sb: analytics.levelCounts.SB,
-        ketuntasan_klasikal_persen: analytics.classicalMasteryPct
-      },
-      tp_lemah: weakTps
-    };
-  }
-
-  function generateDeterministicRemedialDraft(analytics) {
-    const weakTps = analytics.tpStats.filter((t) => t.isWeak);
-    const needRemedial = analytics.levelCounts.PB + analytics.levelCounts.C;
-    const needEnrichment = analytics.levelCounts.SB;
-
-    const tpLines = weakTps.length > 0
-      ? weakTps.map((t) => `- ${t.tp_code} (ketercapaian ${t.avgMasteryPct}%): ${t.indicator || "Penguatan konsep inti"}`).join("\n")
-      : "- Tidak ada TP di bawah ambang KKTP; lakukan penguatan terarah bagi murid kategori PB/C.";
-
-    return [
-      `PROGRAM REMEDIAL & PENGAYAAN — ${state.assessmentTitle}`,
-      `Ketuntasan Klasikal: ${analytics.classicalMasteryPct}% (${analytics.passedCount}/${analytics.totalStudents} murid mencapai KKTP ${state.kktpThreshold})`,
-      ``,
-      `1. PROGRAM REMEDIAL (Sasaran: ${needRemedial} murid — Kategori PB: ${analytics.levelCounts.PB}, C: ${analytics.levelCounts.C})`,
-      `Fokus TP yang perlu diperkuat:`,
-      tpLines,
-      `Strategi: Bimbingan kelompok kecil dengan media konkret/visual, latihan bertahap dari tingkat dasar, dan asesmen ulang terbatas pada indikator belum tuntas.`,
-      ``,
-      `2. PROGRAM PENGAYAAN (Sasaran: ${needEnrichment} murid — Kategori SB: ${analytics.levelCounts.SB})`,
-      `Strategi: Tantangan proyek mini, pemecahan masalah tingkat lanjut (HOTS), dan peran tutor sebaya.`
-    ].join("\n");
-  }
-
-  async function saveScoresToIndexedDB(students) {
-    if (!state.classId) {
-      toast("Pilih kelas terlebih dahulu.", "warning");
+  /* ------------------------------------------------------------------ */
+  /* 4. GENERATE BERTAHAP ANTI-TIMEOUT (LANGKAH 3)                       */
+  /* ------------------------------------------------------------------ */
+  async function runStagedGeneration(retryStage = null) {
+    if (state.isGenerating) return;
+    if (!state.subjectInfo || state.selectedTpIds.length === 0) {
+      toast("Pilih mata pelajaran dan minimal 1 TP terlebih dahulu.", "warning");
       return;
     }
-    const batch = [];
-    for (const stu of students) {
-      const scores = state.scoreMatrix[stu.id] || {};
-      batch.push({
-        id: `asc_${state.classId}_${state.subjectId || "umum"}_${stu.id}`,
-        class_id: state.classId,
-        subject_id: state.subjectId || "umum",
-        student_id: stu.id,
-        document_id: state.assessmentTitle,
-        scores,
-        updated_at: new Date().toISOString()
+
+    const lockedDocId = state.docId || genId("doc_asm");
+    state.targetDocId = lockedDocId;
+    state.docId = lockedDocId;
+
+    const selectedTps = state.tpList.filter((t) => state.selectedTpIds.includes(t.id));
+    let safeTitle = state.config.title;
+    if (global.MejaGuruUI?.piiCheckAndScrub) {
+      const pii = await global.MejaGuruUI.piiCheckAndScrub(safeTitle, state.classInfo?.id);
+      if (!pii.proceed) return;
+      safeTitle = pii.scrubbedText;
+    }
+
+    const totalItems = getTotalConfiguredItems();
+    const abortCtrl = new AbortController();
+    state.abortController = abortCtrl;
+    state.isGenerating = true;
+    state.failedStage = null;
+    if (!retryStage) {
+      state.stagedDraft = { kisi_kisi: [], soal_kunci: [], lkpd: "", kktp_rubric: null };
+    }
+    renderShell();
+
+    const basePayload = {
+      judul: safeTitle,
+      jenis_asesmen: state.config.jenis,
+      mata_pelajaran: state.subjectInfo.name,
+      fase_kelas: `${state.classInfo?.fase || ""} / ${state.classInfo?.name || ""}`,
+      kktp: state.config.kktp,
+      tp_terpilih: selectedTps.map((t) => ({ id: t.id, kode_tp: t.kode_tp, tujuan: t.tujuan_pembelajaran, materi: t.materi_pokok })),
+      komposisi: state.config.counts,
+      bobot: state.config.weights,
+      ai_model: MODE_TO_MODEL[state.config.ai_mode] || MODE_TO_MODEL.seimbang
+    };
+
+    const callStage = async (stage, extra = {}) => {
+      const res = await global.MejaGuruUI.safeFetchJson(
+        "/api/generate-assessment",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...basePayload, stage, ...extra }),
+          signal: abortCtrl.signal
+        },
+        55000
+      );
+      if (!res.ok || !res.data?.success) {
+        throw new Error(res.error || `Gagal pada tahap ${stage}.`);
+      }
+      return res.data.data || {};
+    };
+
+    try {
+      // Tahap 1: Kisi-Kisi
+      if (!retryStage || retryStage === "kisi_kisi") {
+        state.progressText = "Tahap 1/3: Menyusun Kisi-Kisi...";
+        state.progressPct = 20;
+        renderWizardStep3();
+        const data1 = await callStage("kisi_kisi");
+        state.stagedDraft.kisi_kisi = Array.isArray(data1.kisi_kisi) ? data1.kisi_kisi : [];
+      }
+
+      // Tahap 2: Soal & Kunci (batch per 10 jika >= 15)
+      if (!retryStage || retryStage === "kisi_kisi" || retryStage === "soal_kunci") {
+        const kisiRef = state.stagedDraft.kisi_kisi;
+        const needBatch = totalItems >= 15;
+        state.stagedDraft.soal_kunci = [];
+        if (needBatch) {
+          const batches = Math.ceil(totalItems / 10);
+          for (let b = 0; b < batches; b += 1) {
+            state.progressText = `Tahap 2/3: Menyusun Soal & Kunci (batch ${b + 1}/${batches})...`;
+            state.progressPct = 40 + Math.round(((b + 1) / batches) * 30);
+            renderWizardStep3();
+            const dBatch = await callStage("soal_kunci", { batch_index: b, batch_size: 10, kisi_kisi: kisiRef.slice(b * 10, (b + 1) * 10) });
+            if (Array.isArray(dBatch.soal)) state.stagedDraft.soal_kunci.push(...dBatch.soal);
+          }
+        } else {
+          state.progressText = "Tahap 2/3: Menyusun Naskah Soal & Kunci...";
+          state.progressPct = 60;
+          renderWizardStep3();
+          const d2 = await callStage("soal_kunci", { kisi_kisi: kisiRef });
+          state.stagedDraft.soal_kunci = Array.isArray(d2.soal) ? d2.soal : [];
+        }
+      }
+
+      // Tahap 3: LKPD & Rubrik KKTP
+      if (state.config.include_lkpd || state.config.include_kktp) {
+        if (!retryStage || retryStage === "kisi_kisi" || retryStage === "soal_kunci" || retryStage === "lkpd_kktp") {
+          state.progressText = "Tahap 3/3: Menyusun LKPD & Rubrik KKTP...";
+          state.progressPct = 85;
+          renderWizardStep3();
+          const d3 = await callStage("lkpd_kktp");
+          state.stagedDraft.lkpd = String(d3.lkpd || "");
+          state.stagedDraft.kktp_rubric = d3.kktp_rubric || null;
+        }
+      }
+
+      state.progressText = "Selesai! Meninjau usulan sebelum diterapkan...";
+      state.progressPct = 100;
+      state.showPreviewModal = true;
+    } catch (err) {
+      if (err.name === "AbortError") {
+        toast("Proses generate dibatalkan.", "warning");
+      } else {
+        state.failedStage = retryStage || (state.progressPct < 35 ? "kisi_kisi" : state.progressPct < 75 ? "soal_kunci" : "lkpd_kktp");
+        toast(err.message || "Terjadi kendala saat menyusun asesmen.", "error");
+      }
+    } finally {
+      state.isGenerating = false;
+      state.abortController = null;
+      renderShell();
+    }
+  }
+
+  async function applyStagedDraft() {
+    if (state.targetDocId !== state.docId) {
+      toast("Dokumen aktif berubah. Dibatalkan demi keamanan data.", "warning");
+      return;
+    }
+    pushSnapshot();
+    state.docData.kisi_kisi = (state.stagedDraft.kisi_kisi || []).map((k, idx) => ({
+      id: k.id || genId("kisi"),
+      no: k.no || idx + 1,
+      tp_id: k.tp_id || state.selectedTpIds[0] || "",
+      tp_kode: k.tp_kode || "",
+      indikator: k.indikator || "",
+      level: k.level || "L2",
+      tipe: k.tipe || "PG",
+      bobot: Number(k.bobot) || 1
+    }));
+    state.docData.soal = (state.stagedDraft.soal_kunci || []).map((s, idx) => ({
+      id: s.id || genId("q"),
+      no: s.no || idx + 1,
+      tipe: s.tipe || "PG",
+      tp_kode: s.tp_kode || "",
+      indikator: s.indikator || "",
+      stimulus: s.stimulus || "",
+      pertanyaan: s.pertanyaan || "",
+      opsi: Array.isArray(s.opsi) ? s.opsi : ["", "", "", ""],
+      kunci: s.kunci || "",
+      pedoman: s.pedoman || "",
+      bobot: Math.max(1, Number(s.bobot) || state.config.weights[s.tipe] || 1)
+    }));
+    if (state.stagedDraft.lkpd) state.docData.lkpd = state.stagedDraft.lkpd;
+    if (state.stagedDraft.kktp_rubric) state.docData.kktp_rubric = { ...state.docData.kktp_rubric, ...state.stagedDraft.kktp_rubric };
+
+    state.showPreviewModal = false;
+    state.mode = "editor";
+    state.activeTab = "kisi";
+    await persistDocumentNow();
+    renderShell();
+    toast("Usulan AI berhasil diterapkan ke 5 Sub-Tab Asesmen.", "success");
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 5. EKSPOR EXCELJS (RUMUS DINAMIS) & DOCX MANDIRI (0 WATERMARK)      */
+  /* ------------------------------------------------------------------ */
+  async function exportAnalysisExcel() {
+    if (!global.ExcelJS) {
+      toast("Komponen ExcelJS belum siap.", "error");
+      return;
+    }
+    const analytics = computeAnalytics();
+    const items = state.docData.soal || [];
+    const wb = new global.ExcelJS.Workbook();
+    wb.creator = "";
+    const ws = wb.addWorksheet("Analisis Nilai");
+
+    ws.mergeCells(1, 1, 1, 5 + items.length);
+    ws.getCell(1, 1).value = `ANALISIS NILAI & BUTIR SOAL — ${String(state.config.title || "").toUpperCase()}`;
+    ws.getCell(1, 1).font = { bold: true, size: 13 };
+    ws.getCell(1, 1).alignment = { horizontal: "center" };
+
+    const hdr = ["No", "Nama Murid", ...items.map((it, i) => `S${i + 1} (${it.bobot})`), "Skor Total", "Nilai Akhir", "Status"];
+    ws.getRow(3).values = hdr;
+    ws.getRow(3).font = { bold: true };
+
+    const maxScore = Math.max(1, analytics.totalMaxScore);
+    const startColIdx = 3;
+    const endColIdx = 2 + items.length;
+
+    state.students.forEach((stu, rIdx) => {
+      const rowNum = 4 + rIdx;
+      const vals = [rIdx + 1, stu.name];
+      items.forEach((it) => {
+        const v = state.scoreMatrix[stu.id]?.[it.id];
+        vals.push(v === "" || v === undefined ? 0 : Number(v));
       });
+      const r = ws.addRow(vals);
+      if (items.length > 0) {
+        const startCol = ws.getColumn(startColIdx).letter;
+        const endCol = ws.getColumn(endColIdx).letter;
+        const totalCol = ws.getColumn(endColIdx + 1).letter;
+        const finalCol = ws.getColumn(endColIdx + 2).letter;
+        r.getCell(endColIdx + 1).value = { formula: `SUM(${startCol}${rowNum}:${endCol}${rowNum})` };
+        r.getCell(endColIdx + 2).value = { formula: `ROUND((${totalCol}${rowNum}/${maxScore})*100,0)` };
+        r.getCell(endColIdx + 3).value = { formula: `IF(${finalCol}${rowNum}>=${Number(state.config.kktp || 75)},"Tuntas","Remedial")` };
+      }
+    });
+
+    if (state.students.length > 0 && items.length > 0) {
+      const lastDataRow = 3 + state.students.length;
+      const avgRow = ws.addRow(["", "Rata-Rata"]);
+      for (let c = startColIdx; c <= endColIdx + 2; c += 1) {
+        const ltr = ws.getColumn(c).letter;
+        avgRow.getCell(c).value = { formula: `ROUND(AVERAGE(${ltr}4:${ltr}${lastDataRow}),2)` };
+      }
+      avgRow.font = { bold: true };
     }
-    await storage().bulkPut("assessment_scores", batch);
-    toast("Daftar nilai lokal berhasil disimpan ke IndexedDB.", "success");
+
+    const buf = await wb.xlsx.writeBuffer();
+    downloadBlob(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `Analisis_${sanitizeFilename(state.config.title)}.xlsx`);
+    toast("File Excel Analisis Nilai berhasil diunduh.", "success");
   }
 
-  async function loadScoresForClass() {
-    if (!state.classId) return;
-    const rows = await storage().getByIndex("assessment_scores", "by_class", state.classId);
-    const matrix = {};
-    for (const r of rows) {
-      if (state.subjectId && r.subject_id && r.subject_id !== state.subjectId) continue;
-      matrix[r.student_id] = r.scores || {};
+  async function exportAssessmentToDocx() {
+    if (!global.docx || typeof global.saveAs !== "function") {
+      toast("Komponen ekspor Word (docx.js) belum siap.", "error");
+      return;
     }
-    state.scoreMatrix = matrix;
-  }
+    const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, AlignmentType, HeadingLevel, PageBreak, Footer, PageNumber } = global.docx;
 
-  async function open() {
-    hideOtherViews();
-    const el = ensureContainer();
-    el.classList.remove("hidden");
-    el.classList.add("flex");
-
-    const classes = await storage().getAll("classes");
-    const savedClassId = await storage().getSetting("active_class_id", "");
-    state.classId = state.classId || savedClassId || classes[0]?.id || "";
-    await loadScoresForClass();
-    await render();
-    window.scrollTo({ top: 0, behavior: "instant" });
-  }
-
-  async function render() {
-    const el = ensureContainer();
-    const classes = await storage().getAll("classes");
-    const subjects = await storage().getAll("subjects");
-    const allStudents = await storage().getAll("students");
-    const students = state.classId
-      ? allStudents.filter((s) => s.class_id === state.classId && s.is_active !== false)
-      : allStudents;
-
-    const analytics = computeAnalytics(students);
-
-    const tabs = [
-      { id: "kisi", label: "1. Kisi-kisi & Butir Soal" },
-      { id: "kktp", label: "2. Rubrik KKTP" },
-      { id: "nilai", label: "3. Daftar Nilai Lokal" },
-      { id: "analisis", label: "4. Analisis Statistik" },
-      { id: "tindak_lanjut", label: "5. Remedial & Pengayaan" }
+    const children = [
+      new Paragraph({
+        text: String(state.config.title || "INSTRUMEN ASESMEN").toUpperCase(),
+        heading: HeadingLevel.HEADING_1,
+        alignment: AlignmentType.CENTER,
+        keepNext: true
+      }),
+      new Paragraph({
+        text: `${state.schoolInfo?.name || ""} • ${state.subjectInfo?.name || ""} • ${state.classInfo?.name || ""}`,
+        alignment: AlignmentType.CENTER,
+        spacing: { after: 200 }
+      })
     ];
 
-    let tabBody = "";
+    // Bagian Naskah Soal
+    children.push(new Paragraph({ text: "A. NASKAH SOAL", heading: HeadingLevel.HEADING_2, keepNext: true, spacing: { before: 160, after: 100 } }));
+    (state.docData.soal || []).forEach((s, i) => {
+      children.push(
+        new Paragraph({
+          children: [
+            new TextRun({ text: `${i + 1}. [${s.tipe}] `, bold: true }),
+            new TextRun({ text: s.stimulus ? `${s.stimulus}\n` : "" }),
+            new TextRun({ text: s.pertanyaan || "" })
+          ],
+          spacing: { after: 80 }
+        })
+      );
+      if (Array.isArray(s.opsi) && (s.tipe === "PG" || s.tipe === "PGK_MCMA")) {
+        s.opsi.forEach((opt, oi) => {
+          if (opt) children.push(new Paragraph({ text: `   ${String.fromCharCode(65 + oi)}. ${opt}`, spacing: { after: 40 } }));
+        });
+      }
+    });
+
+    // Halaman Baru: Kunci Jawaban & Pedoman Penskoran
+    children.push(new Paragraph({ children: [new PageBreak()] }));
+    children.push(new Paragraph({ text: "B. KUNCI JAWABAN & PEDOMAN PENSKORAN", heading: HeadingLevel.HEADING_2, keepNext: true, spacing: { after: 100 } }));
+
+    const keyRows = [
+      new TableRow({
+        cantSplit: true,
+        children: ["No", "Tipe", "Kunci Jawaban", "Pedoman Penskoran", "Bobot"].map(
+          (t) => new TableCell({ children: [new Paragraph({ children: [new TextRun({ text: t, bold: true })] })] })
+        )
+      }),
+      ...(state.docData.soal || []).map(
+        (s, i) =>
+          new TableRow({
+            cantSplit: true,
+            children: [String(i + 1), s.tipe, s.kunci || "-", s.pedoman || "-", String(s.bobot || 1)].map(
+              (val) => new TableCell({ children: [new Paragraph({ text: val })] })
+            )
+          })
+      )
+    ];
+    children.push(new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows: keyRows }));
+
+    // Tanda Tangan
+    children.push(new Paragraph({ text: "", spacing: { before: 300 } }));
+    children.push(new Paragraph({ text: `${state.schoolInfo?.city ? `${state.schoolInfo.city}, ` : ""}${getTodayIndonesian()}`, alignment: AlignmentType.RIGHT, keepNext: true }));
+    children.push(new Paragraph({ text: "Guru Kelas,", alignment: AlignmentType.RIGHT, keepNext: true, spacing: { after: 600 } }));
+    children.push(new Paragraph({ children: [new TextRun({ text: state.teacherProfile?.name || "", bold: true, underline: {} })], alignment: AlignmentType.RIGHT }));
+
+    const doc = new Document({
+      sections: [
+        {
+          footers: {
+            default: new Footer({
+              children: [
+                new Paragraph({
+                  alignment: AlignmentType.CENTER,
+                  children: [new TextRun("Halaman "), new TextRun({ children: [PageNumber.CURRENT] }), new TextRun(" dari "), new TextRun({ children: [PageNumber.TOTAL_PAGES] })]
+                })
+              ]
+            })
+          },
+          children
+        }
+      ]
+    });
+
+    const blob = await Packer.toBlob(doc);
+    downloadBlob(blob, `Asesmen_${sanitizeFilename(state.config.title)}.docx`);
+    toast("Dokumen Word Asesmen (0 watermark) berhasil diunduh.", "success");
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 6. RENDERING ANTARMUKA (#asm-view)                                  */
+  /* ------------------------------------------------------------------ */
+  function renderShell() {
+    const mount = getMount();
+    if (!mount) return;
+
+    if (!state.classInfo) {
+      mount.innerHTML = `
+        <div class="text-center py-10 px-4 space-y-3 border border-dashed border-slate-300 rounded-2xl bg-white">
+          <div class="text-3xl">📝</div>
+          <h2 class="text-sm sm:text-base font-extrabold text-slate-900">Belum Ada Kelas Aktif</h2>
+          <p class="text-xs text-slate-500 max-w-md mx-auto">Tambahkan kelas dan mata pelajaran terlebih dahulu agar Anda dapat menyusun asesmen dan menginput nilai.</p>
+          <button type="button" data-asm-action="go-master" class="touch-target px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700">Buka Profil &amp; Kelas</button>
+        </div>`;
+      return;
+    }
+
+    const modeCls = (m) =>
+      state.mode === m
+        ? "touch-target px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white shadow-sm"
+        : "touch-target px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200";
+
+    mount.innerHTML = `
+      <div id="asm-container" class="space-y-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="text-sm font-extrabold text-slate-900">${escapeHtml(state.config.title)}</div>
+            <div class="text-[11px] text-slate-500">${escapeHtml(state.classInfo.name)} • ${escapeHtml(state.classInfo.fase || "Fase C")} • ${escapeHtml(state.subjectInfo?.name || "Pilih Mapel")}</div>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" data-asm-action="set-mode" data-asm-mode="wizard" class="${modeCls("wizard")}">Wizard Buat Asesmen</button>
+            <button type="button" data-asm-action="set-mode" data-asm-mode="editor" class="${modeCls("editor")}">5 Sub-Tab Hasil &amp; Nilai</button>
+            <button type="button" data-asm-action="export-docx" class="touch-target px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800">Unduh Word (.docx)</button>
+          </div>
+        </div>
+        <div id="asm-panel-content" class="space-y-4"></div>
+      </div>
+      ${state.showPreviewModal ? renderPreviewModalHtml() : ""}`;
+
+    if (state.mode === "wizard") {
+      if (state.wizardStep === 1) renderWizardStep1();
+      else if (state.wizardStep === 2) renderWizardStep2();
+      else renderWizardStep3();
+    } else {
+      renderEditorTabs();
+    }
+  }
+
+  function renderPreviewModalHtml() {
+    return `
+      <div class="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl border border-slate-200 max-w-2xl w-full p-5 shadow-xl space-y-4 max-h-[85vh] overflow-y-auto">
+          <h3 class="text-base font-extrabold text-slate-900">Preview Persetujuan Usulan AI</h3>
+          <div class="grid grid-cols-2 gap-3 text-xs">
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+              <div class="font-bold text-slate-700 mb-1">Isi Saat Ini</div>
+              <div>Kisi-Kisi: ${state.docData.kisi_kisi.length} baris</div>
+              <div>Soal: ${state.docData.soal.length} butir</div>
+            </div>
+            <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+              <div class="font-bold text-emerald-800 mb-1">Usulan AI Baru</div>
+              <div>Kisi-Kisi: ${state.stagedDraft.kisi_kisi.length} baris</div>
+              <div>Soal: ${state.stagedDraft.soal_kunci.length} butir</div>
+            </div>
+          </div>
+          <div class="flex justify-end gap-2">
+            <button type="button" data-asm-action="cancel-preview" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold">Tutup</button>
+            <button type="button" data-asm-action="apply-preview" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700">Terapkan ke Asesmen</button>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function renderWizardStep1() {
+    const panel = document.getElementById("asm-panel-content");
+    if (!panel) return;
+    if (!state.subjects.length) {
+      panel.innerHTML = `
+        <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center space-y-3">
+          <h3 class="text-sm font-extrabold text-slate-900">Belum Ada Mata Pelajaran</h3>
+          <p class="text-xs text-slate-500">Tambahkan mata pelajaran untuk kelas ${escapeHtml(state.classInfo?.name)} terlebih dahulu.</p>
+          <button type="button" data-asm-action="go-master" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">Ke Profil &amp; Kelas</button>
+        </div>`;
+      return;
+    }
+    panel.innerHTML = `
+      <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+        <div class="text-xs font-bold text-indigo-700">LANGKAH 1 DARI 3 — PILIH MATA PELAJARAN</div>
+        <div class="flex flex-wrap gap-2 text-xs">
+          <span class="px-3 py-1 rounded-full bg-slate-100 font-semibold">${escapeHtml(state.classInfo.fase || "Fase C")}</span>
+          <span class="px-3 py-1 rounded-full bg-slate-100 font-semibold">${escapeHtml(state.classInfo.name)}</span>
+        </div>
+        <select id="asm-wiz-subject" class="w-full max-w-md rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-bold">
+          ${state.subjects.map((s) => `<option value="${escapeHtml(s.id)}" ${s.id === state.selectedSubjectId ? "selected" : ""}>${escapeHtml(s.name)}</option>`).join("")}
+        </select>
+        <div>
+          <button type="button" data-asm-action="wiz-next" class="touch-target px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700">Lanjut ke Langkah 2 &rarr;</button>
+        </div>
+      </section>`;
+  }
+
+  function renderWizardStep2() {
+    const panel = document.getElementById("asm-panel-content");
+    if (!panel) return;
+    const tpItems = state.tpList.length
+      ? state.tpList.map((tp) => {
+          const checked = state.selectedTpIds.includes(tp.id);
+          return `
+            <label class="flex items-start gap-2 p-2.5 rounded-xl border cursor-pointer ${checked ? "border-indigo-400 bg-indigo-50" : "border-slate-200 bg-slate-50"}">
+              <input type="checkbox" data-asm-tp-check="${escapeHtml(tp.id)}" ${checked ? "checked" : ""} class="mt-0.5" />
+              <div class="text-xs"><span class="font-bold text-indigo-800">${escapeHtml(tp.kode_tp)}</span> — ${escapeHtml(tp.tujuan_pembelajaran || tp.materi_pokok)}</div>
+            </label>`;
+        }).join("")
+      : `<div class="text-xs text-slate-400 italic">Belum ada TP tersimpan. Klik "+ Tambah TP Baru" di bawah.</div>`;
+
+    panel.innerHTML = `
+      <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="text-xs font-bold text-indigo-700">LANGKAH 2 DARI 3 — PILIH TP &amp; ATUR PAKET</div>
+          <button type="button" data-asm-action="wiz-prev" class="text-xs font-semibold text-slate-600 hover:underline">&larr; Kembali</button>
+        </div>
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-800">Pilih Tujuan Pembelajaran (TP):</span>
+            <button type="button" data-asm-action="add-new-tp" class="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-bold">+ Tambah TP Baru</button>
+          </div>
+          <div class="space-y-1.5 max-h-48 overflow-y-auto">${tpItems}</div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+          <div><label class="font-bold block mb-1">Judul Asesmen</label><input id="asm-cfg-title" type="text" value="${escapeHtml(state.config.title)}" class="w-full rounded-xl border border-slate-300 px-3 py-2" /></div>
+          <div><label class="font-bold block mb-1">Jenis</label><select id="asm-cfg-jenis" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2"><option value="Sumatif" ${state.config.jenis === "Sumatif" ? "selected" : ""}>Sumatif</option><option value="Formatif" ${state.config.jenis === "Formatif" ? "selected" : ""}>Formatif</option></select></div>
+          <div><label class="font-bold block mb-1">Mode Kualitas AI</label><select id="asm-cfg-mode" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2"><option value="cepat" ${state.config.ai_mode === "cepat" ? "selected" : ""}>Cepat</option><option value="seimbang" ${state.config.ai_mode === "seimbang" ? "selected" : ""}>Seimbang</option><option value="mendalam" ${state.config.ai_mode === "mendalam" ? "selected" : ""}>Mendalam</option></select></div>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
+          ${ITEM_TYPES.map((t) => `
+            <div class="p-2 rounded-xl border border-slate-200 bg-slate-50">
+              <div class="font-bold text-slate-700">${t.value}</div>
+              <input type="number" min="0" max="30" data-asm-count="${t.value}" value="${state.config.counts[t.value] || 0}" class="w-full mt-1 rounded border border-slate-300 px-2 py-1 text-center font-bold" />
+            </div>`).join("")}
+        </div>
+        <div class="flex flex-wrap gap-3 text-xs">
+          <label><input type="checkbox" id="asm-chk-lkpd" ${state.config.include_lkpd ? "checked" : ""} /> LKPD</label>
+          <label><input type="checkbox" id="asm-chk-kktp" ${state.config.include_kktp ? "checked" : ""} /> Rubrik KKTP 4 Tingkat</label>
+        </div>
+        <button type="button" data-asm-action="wiz-next" class="touch-target px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700">Lanjut ke Generate (${getTotalConfiguredItems()} soal) &rarr;</button>
+      </section>`;
+  }
+
+  function renderWizardStep3() {
+    const panel = document.getElementById("asm-panel-content");
+    if (!panel) return;
+    panel.innerHTML = `
+      <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+        <div class="flex items-center justify-between">
+          <div class="text-xs font-bold text-indigo-700">LANGKAH 3 DARI 3 — GENERATE BERTAHAP ANTI-TIMEOUT</div>
+          <button type="button" data-asm-action="wiz-prev" ${state.isGenerating ? "disabled" : ""} class="text-xs font-semibold text-slate-600 hover:underline disabled:opacity-40">&larr; Kembali</button>
+        </div>
+        <div class="w-full bg-slate-100 rounded-full h-3 overflow-hidden">
+          <div class="bg-indigo-600 h-3 transition-all duration-300" style="width:${state.progressPct}%"></div>
+        </div>
+        <div class="text-xs font-semibold text-slate-700">${escapeHtml(state.progressText || "Siap menyusun kisi-kisi, soal & kunci, serta LKPD/KKTP secara bertahap.")}</div>
+        <div class="flex flex-wrap gap-2">
+          ${!state.isGenerating
+            ? `<button type="button" data-asm-action="start-generate" class="touch-target px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700">Mulai Generate Bertahap</button>`
+            : `<button type="button" data-asm-action="abort-generate" class="touch-target px-5 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700">Batal</button>`}
+          ${state.failedStage ? `<button type="button" data-asm-action="retry-stage" class="touch-target px-4 py-2.5 rounded-xl bg-amber-500 text-white text-xs font-bold hover:bg-amber-600">Ulangi Tahap Ini (${escapeHtml(state.failedStage)})</button>` : ""}
+        </div>
+      </section>`;
+  }
+
+  function renderEditorTabs() {
+    const panel = document.getElementById("asm-panel-content");
+    if (!panel) return;
+    const tabs = [
+      { id: "kisi", label: "asm-tab-kisi · Kisi-Kisi" },
+      { id: "soal", label: "asm-tab-soal · Soal & LKPD" },
+      { id: "kunci", label: "asm-tab-kunci · Kunci & KKTP" },
+      { id: "nilai", label: "asm-tab-nilai · Nilai & Analisis" },
+      { id: "tindaklanjut", label: "asm-tab-tindaklanjut · Tindak Lanjut" }
+    ];
+    const analytics = computeAnalytics();
+    let body = "";
 
     if (state.activeTab === "kisi") {
-      tabBody = `
-        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 class="text-sm font-bold text-slate-900">Editor Kisi-kisi &amp; Butir Soal (${state.items.length} soal &bull; Total Skor Maks: ${analytics.totalMaxScore})</h2>
-              <p class="text-xs text-slate-500">Setiap butir terstruktur dengan tipe soal, kode TP, indikator, skor maksimal, dan kunci.</p>
-            </div>
-            <button type="button" id="assAddItemBtn" class="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700">+ Tambah Butir Soal</button>
-          </div>
-          <div class="space-y-2.5">
-            ${state.items
-              .map(
-                (it, idx) => `
-              <div class="grid grid-cols-1 md:grid-cols-12 gap-2 p-3 rounded-xl border border-slate-200 bg-slate-50 items-center">
-                <div class="md:col-span-1 text-xs font-extrabold text-slate-700">#${idx + 1}</div>
-                <select data-ass-item-field="type" data-idx="${idx}" class="md:col-span-3 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs">
-                  ${ITEM_TYPES.map((t) => `<option value="${t.value}" ${it.type === t.value ? "selected" : ""}>${escapeHtml(t.label)}</option>`).join("")}
-                </select>
-                <input type="text" data-ass-item-field="tp_code" data-idx="${idx}" value="${escapeHtml(it.tp_code)}" placeholder="Kode TP" class="md:col-span-2 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs" />
-                <input type="text" data-ass-item-field="indicator" data-idx="${idx}" value="${escapeHtml(it.indicator)}" placeholder="Indikator soal..." class="md:col-span-3 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs" />
-                <input type="number" min="1" max="20" data-ass-item-field="max_score" data-idx="${idx}" value="${Number(it.max_score) || 1}" title="Skor Maksimal" class="md:col-span-1 rounded-lg border border-slate-300 px-2 py-1.5 text-xs text-center font-bold" />
-                <input type="text" data-ass-item-field="key_answer" data-idx="${idx}" value="${escapeHtml(it.key_answer)}" placeholder="Kunci" class="md:col-span-1 rounded-lg border border-slate-300 px-2 py-1.5 text-xs text-center" />
-                <button type="button" data-ass-del-item="${idx}" class="md:col-span-1 px-2 py-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 text-xs font-bold hover:bg-rose-100">×</button>
-              </div>`
-              )
-              .join("")}
-          </div>
-        </div>`;
-    } else if (state.activeTab === "kktp") {
-      tabBody = `
-        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <h2 class="text-sm font-bold text-slate-900">Rubrik KKTP 4 Tingkat</h2>
-            <div class="flex items-center gap-2 text-xs">
-              <label class="font-semibold text-slate-600">Ambang Tuntas (KKTP):</label>
-              <input type="number" id="assKktpInput" min="0" max="100" value="${Number(state.kktpThreshold)}" class="w-20 rounded-lg border border-slate-300 px-2.5 py-1 font-bold text-center" />
-            </div>
-          </div>
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-            ${KKTP_LEVELS.map(
-              (lv) => `
-              <div class="rounded-xl border p-3.5 space-y-2 ${lv.badge}">
-                <div class="flex items-center justify-between">
-                  <span class="text-xs font-extrabold">${lv.code} — ${lv.label}</span>
-                  <span class="text-[11px] font-semibold">Rentang ${lv.min}–${lv.max}</span>
-                </div>
-                <textarea data-ass-rubric="${lv.code}" rows="2" class="w-full rounded-lg border border-white/70 bg-white/90 text-slate-800 px-2.5 py-1.5 text-xs">${escapeHtml(state.rubric[lv.code] || "")}</textarea>
-              </div>`
-            ).join("")}
-          </div>
-        </div>`;
-    } else if (state.activeTab === "nilai") {
-      tabBody = `
-        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 class="text-sm font-bold text-slate-900">Daftar Nilai Lokal (${students.length} murid)</h2>
-              <p class="text-xs text-slate-500">Data nama murid 100% tersimpan lokal di IndexedDB. Tidak pernah dikirim ke AI.</p>
-            </div>
-            <button type="button" id="assSaveScoresBtn" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700">Simpan Nilai Lokal</button>
+      body = `
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+          <div class="flex justify-between items-center">
+            <h3 class="text-sm font-bold text-slate-900">Kisi-Kisi Terhubung TP (${state.docData.kisi_kisi.length} baris)</h3>
+            <button type="button" data-asm-action="add-kisi" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold">+ Tambah Baris</button>
           </div>
           <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse text-xs">
-              <thead class="bg-slate-50 border-y border-slate-200 text-slate-600">
-                <tr>
-                  <th class="px-3 py-2 sticky left-0 bg-slate-50">Nama Murid</th>
-                  ${state.items.map((it, i) => `<th class="px-2 py-2 text-center">#${i + 1}<br><span class="text-[10px] font-normal">/${it.max_score}</span></th>`).join("")}
-                  <th class="px-3 py-2 text-center">Nilai</th>
-                  <th class="px-3 py-2 text-center">Kategori</th>
-                </tr>
-              </thead>
+            <table class="w-full text-xs border-collapse">
+              <thead class="bg-slate-50 border-y"><tr><th class="p-2">No</th><th class="p-2">Kode TP</th><th class="p-2">Indikator</th><th class="p-2">Tipe</th><th class="p-2">Bobot</th><th class="p-2"></th></tr></thead>
               <tbody>
-                ${
-                  students.length > 0
-                    ? students
-                        .map((stu) => {
-                          const rowStat = analytics.studentRows.find((r) => r.id === stu.id);
-                          const lvMeta = KKTP_LEVELS.find((l) => l.code === rowStat?.level) || KKTP_LEVELS[0];
-                          return `
-                          <tr class="border-b border-slate-100">
-                            <td class="px-3 py-2 font-semibold text-slate-900 sticky left-0 bg-white">${escapeHtml(stu.name)}</td>
-                            ${state.items
-                              .map((it) => {
-                                const val = state.scoreMatrix[stu.id]?.[it.id] ?? "";
-                                return `<td class="px-1.5 py-1.5 text-center"><input type="number" min="0" max="${it.max_score}" data-ass-score="${escapeHtml(stu.id)}" data-item="${escapeHtml(it.id)}" value="${escapeHtml(val)}" class="w-12 rounded-lg border border-slate-300 px-1 py-1 text-center text-xs" /></td>`;
-                              })
-                              .join("")}
-                            <td class="px-3 py-2 text-center font-extrabold text-slate-900">${rowStat ? rowStat.finalScore : 0}</td>
-                            <td class="px-3 py-2 text-center"><span class="px-2 py-0.5 rounded-full border text-[10px] font-bold ${lvMeta.badge}">${lvMeta.code}</span></td>
-                          </tr>`;
-                        })
-                        .join("")
-                    : `<tr><td colspan="${state.items.length + 3}" class="px-4 py-6 text-center text-slate-400">Belum ada murid pada kelas ini. Tambahkan melalui modul Absensi atau Data Saya.</td></tr>`
-                }
+                ${state.docData.kisi_kisi.map((k, i) => `
+                  <tr class="border-b">
+                    <td class="p-2 text-center">${i + 1}</td>
+                    <td class="p-2"><input data-asm-kisi-idx="${i}" data-asm-field="tp_kode" value="${escapeHtml(k.tp_kode)}" class="w-20 border rounded px-1.5 py-1" /></td>
+                    <td class="p-2"><input data-asm-kisi-idx="${i}" data-asm-field="indikator" value="${escapeHtml(k.indikator)}" class="w-full min-w-[200px] border rounded px-1.5 py-1" /></td>
+                    <td class="p-2"><input data-asm-kisi-idx="${i}" data-asm-field="tipe" value="${escapeHtml(k.tipe)}" class="w-20 border rounded px-1.5 py-1" /></td>
+                    <td class="p-2"><input type="number" data-asm-kisi-idx="${i}" data-asm-field="bobot" value="${Number(k.bobot) || 1}" class="w-12 border rounded px-1 py-1 text-center" /></td>
+                    <td class="p-2 text-right"><button type="button" data-asm-action="del-kisi" data-asm-idx="${i}" class="text-rose-600 font-bold">×</button></td>
+                  </tr>`).join("") || `<tr><td colspan="6" class="p-6 text-center text-slate-400">Belum ada kisi-kisi.</td></tr>`}
               </tbody>
             </table>
           </div>
         </div>`;
-    } else if (state.activeTab === "analisis") {
-      tabBody = `
-        <div class="space-y-4">
-          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
-              <div class="text-[11px] font-semibold text-slate-500">Rata-rata Kelas</div>
-              <div class="text-2xl font-extrabold text-slate-900 mt-1">${analytics.averageScore}</div>
-            </div>
-            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
-              <div class="text-[11px] font-semibold text-slate-500">Ketuntasan Klasikal</div>
-              <div class="text-2xl font-extrabold text-emerald-700 mt-1">${analytics.classicalMasteryPct}%</div>
-              <div class="text-[11px] text-slate-500">${analytics.passedCount}/${analytics.totalStudents} murid tuntas</div>
-            </div>
-            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
-              <div class="text-[11px] font-semibold text-slate-500">PB / C (Perlu Remedial)</div>
-              <div class="text-2xl font-extrabold text-amber-600 mt-1">${analytics.levelCounts.PB + analytics.levelCounts.C}</div>
-              <div class="text-[11px] text-slate-500">PB: ${analytics.levelCounts.PB} &bull; C: ${analytics.levelCounts.C}</div>
-            </div>
-            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
-              <div class="text-[11px] font-semibold text-slate-500">B / SB (Tuntas &amp; Pengayaan)</div>
-              <div class="text-2xl font-extrabold text-indigo-700 mt-1">${analytics.levelCounts.B + analytics.levelCounts.SB}</div>
-              <div class="text-[11px] text-slate-500">B: ${analytics.levelCounts.B} &bull; SB: ${analytics.levelCounts.SB}</div>
-            </div>
+    } else if (state.activeTab === "soal") {
+      body = `
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+          <div class="flex justify-between items-center">
+            <h3 class="text-sm font-bold text-slate-900">Editor Butir Soal (${state.docData.soal.length} butir)</h3>
+            <button type="button" data-asm-action="add-soal" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold">+ Tambah Soal</button>
           </div>
-
-          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
-            <h3 class="text-sm font-bold text-slate-900">Tingkat Kesukaran Butir Soal (Deterministik)</h3>
+          ${state.docData.soal.map((s, i) => `
+            <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-2 text-xs">
+              <div class="flex justify-between items-center">
+                <span class="font-extrabold">Soal #${i + 1} (${escapeHtml(s.tipe)})</span>
+                <button type="button" data-asm-action="del-soal" data-asm-idx="${i}" class="text-rose-600 font-bold">Hapus</button>
+              </div>
+              <textarea data-asm-soal-idx="${i}" data-asm-field="pertanyaan" rows="2" placeholder="Pertanyaan..." class="w-full border rounded-lg px-2.5 py-1.5">${escapeHtml(s.pertanyaan)}</textarea>
+            </div>`).join("") || `<div class="text-xs text-slate-400 text-center py-6">Belum ada butir soal.</div>`}
+          <div class="pt-3 border-t space-y-1">
+            <label class="text-xs font-bold text-slate-700">LKPD (Lembar Kerja Peserta Didik)</label>
+            <textarea id="asm-lkpd-input" rows="4" class="w-full border rounded-xl px-3 py-2 text-xs">${escapeHtml(state.docData.lkpd || "")}</textarea>
+          </div>
+        </div>`;
+    } else if (state.activeTab === "kunci") {
+      body = `
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-4">
+          <h3 class="text-sm font-bold text-slate-900">Kunci Jawaban, Pedoman &amp; Rubrik KKTP 4 Tingkat</h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs border-collapse">
+              <thead class="bg-slate-50 border-y"><tr><th class="p-2">No</th><th class="p-2">Kunci</th><th class="p-2">Pedoman Penskoran</th><th class="p-2">Bobot</th></tr></thead>
+              <tbody>
+                ${state.docData.soal.map((s, i) => `
+                  <tr class="border-b">
+                    <td class="p-2 text-center font-bold">${i + 1}</td>
+                    <td class="p-2"><input data-asm-soal-idx="${i}" data-asm-field="kunci" value="${escapeHtml(s.kunci)}" class="w-24 border rounded px-1.5 py-1" /></td>
+                    <td class="p-2"><input data-asm-soal-idx="${i}" data-asm-field="pedoman" value="${escapeHtml(s.pedoman)}" class="w-full border rounded px-1.5 py-1" /></td>
+                    <td class="p-2"><input type="number" data-asm-soal-idx="${i}" data-asm-field="bobot" value="${Number(s.bobot) || 1}" class="w-12 border rounded px-1 py-1 text-center" /></td>
+                  </tr>`).join("")}
+              </tbody>
+            </table>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            ${KKTP_LEVELS.map((lv) => `
+              <div class="p-3 rounded-xl border ${lv.badge} space-y-1">
+                <div class="text-xs font-extrabold">${lv.code} — ${lv.label}</div>
+                <textarea data-asm-kktp="${lv.code}" rows="2" class="w-full rounded border bg-white/90 text-slate-800 px-2 py-1 text-xs">${escapeHtml(state.docData.kktp_rubric[lv.code] || "")}</textarea>
+              </div>`).join("")}
+          </div>
+        </div>`;
+    } else if (state.activeTab === "nilai") {
+      body = `
+        <div class="space-y-4">
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+            <div class="bg-white rounded-2xl border p-4"><div class="text-slate-500">Rata-Rata</div><div class="text-2xl font-extrabold">${analytics.averageScore}</div></div>
+            <div class="bg-white rounded-2xl border p-4"><div class="text-slate-500">Ketuntasan Klasikal</div><div class="text-2xl font-extrabold text-emerald-700">${analytics.classicalMasteryPct}%</div></div>
+            <div class="bg-white rounded-2xl border p-4"><div class="text-slate-500">PB / C</div><div class="text-2xl font-extrabold text-amber-600">${analytics.levelCounts.PB + analytics.levelCounts.C}</div></div>
+            <div class="bg-white rounded-2xl border p-4"><div class="text-slate-500">B / SB</div><div class="text-2xl font-extrabold text-indigo-700">${analytics.levelCounts.B + analytics.levelCounts.SB}</div></div>
+          </div>
+          <div class="bg-white rounded-2xl border p-4 shadow-sm space-y-3">
+            <div class="flex flex-wrap justify-between items-center gap-2">
+              <h3 class="text-sm font-bold">Daftar Nilai Lokal (${state.students.length} murid)</h3>
+              <button type="button" data-asm-action="export-xlsx" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700">Unduh Analisis Excel (.xlsx)</button>
+            </div>
             <div class="overflow-x-auto">
-              <table class="w-full text-left border-collapse text-xs">
-                <thead class="bg-slate-50 border-y border-slate-200 text-slate-600">
-                  <tr><th class="px-3 py-2">No</th><th class="px-3 py-2">Tipe</th><th class="px-3 py-2">TP</th><th class="px-3 py-2 text-center">Rata-rata</th><th class="px-3 py-2 text-center">Indeks (p)</th><th class="px-3 py-2 text-center">Kategori</th></tr>
+              <table class="w-full text-xs border-collapse">
+                <thead class="bg-slate-50 border-y">
+                  <tr>
+                    <th class="p-2 text-left">Nama Murid</th>
+                    ${state.docData.soal.map((it, i) => `<th class="p-1.5 text-center">#${i + 1}</th>`).join("")}
+                    <th class="p-2 text-center">Nilai</th>
+                    <th class="p-2 text-center">Kat</th>
+                  </tr>
                 </thead>
                 <tbody>
-                  ${analytics.itemStats
-                    .map(
-                      (ist, i) => `
-                    <tr class="border-b border-slate-100">
-                      <td class="px-3 py-2 font-bold">#${i + 1}</td>
-                      <td class="px-3 py-2">${escapeHtml(ist.type.toUpperCase())}</td>
-                      <td class="px-3 py-2 font-mono">${escapeHtml(ist.tp_code)}</td>
-                      <td class="px-3 py-2 text-center">${ist.mean} / ${ist.max_score}</td>
-                      <td class="px-3 py-2 text-center font-bold">${ist.pIndex}</td>
-                      <td class="px-3 py-2 text-center"><span class="px-2 py-0.5 rounded-full border text-[10px] font-bold ${ist.difficulty.badge}">${ist.difficulty.label}</span></td>
-                    </tr>`
-                    )
-                    .join("")}
+                  ${state.students.map((stu) => {
+                    const row = analytics.studentRows.find((r) => r.id === stu.id);
+                    return `
+                      <tr class="border-b">
+                        <td class="p-2 font-semibold">${escapeHtml(stu.name)}</td>
+                        ${state.docData.soal.map((it) => `<td class="p-1 text-center"><input type="number" min="0" max="${it.bobot}" data-asm-score-stu="${escapeHtml(stu.id)}" data-asm-score-item="${escapeHtml(it.id)}" value="${escapeHtml(state.scoreMatrix[stu.id]?.[it.id] ?? "")}" class="w-11 border rounded text-center py-0.5" /></td>`).join("")}
+                        <td class="p-2 text-center font-extrabold">${row ? row.finalScore : 0}</td>
+                        <td class="p-2 text-center font-bold">${row ? row.level : "PB"}</td>
+                      </tr>`;
+                  }).join("") || `<tr><td colspan="${state.docData.soal.length + 3}" class="p-6 text-center text-slate-400">Belum ada murid di kelas ini.</td></tr>`}
                 </tbody>
               </table>
             </div>
           </div>
-
-          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
-            <h3 class="text-sm font-bold text-slate-900">Rekap Ketercapaian per TP</h3>
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-              ${analytics.tpStats
-                .map(
-                  (t) => `
-                <div class="p-3 rounded-xl border ${t.isWeak ? "bg-rose-50 border-rose-200" : "bg-emerald-50 border-emerald-200"}">
-                  <div class="flex items-center justify-between text-xs font-bold">
-                    <span>${escapeHtml(t.tp_code)}</span>
-                    <span>${t.avgMasteryPct}%</span>
-                  </div>
-                  <div class="text-[11px] text-slate-600 mt-1">${escapeHtml(t.indicator || `${t.itemCount} butir soal`)}</div>
-                </div>`
-                )
-                .join("")}
-            </div>
+          <div class="bg-white rounded-2xl border p-4 shadow-sm">
+            <canvas id="asm-difficulty-chart" height="90"></canvas>
           </div>
         </div>`;
-    } else if (state.activeTab === "tindak_lanjut") {
-      const anonPayload = buildAnonymousRemedialPayload(analytics);
-      tabBody = `
-        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-2">
+    } else if (state.activeTab === "tindaklanjut") {
+      body = `
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+          <div class="flex flex-wrap justify-between items-center gap-2">
             <div>
-              <h2 class="text-sm font-bold text-slate-900">Draf Program Remedial &amp; Pengayaan (Privasi Terjaga)</h2>
-              <p class="text-xs text-slate-500">Hanya menggunakan agregat jumlah murid &amp; indikator TP lemah — <strong>tanpa nama asli murid</strong>.</p>
+              <h3 class="text-sm font-bold text-slate-900">Tindak Lanjut (Remedial &amp; Pengayaan)</h3>
+              <p class="text-[11px] text-slate-500">Hanya mengirim jumlah murid per kategori (PB:${analytics.levelCounts.PB}, C:${analytics.levelCounts.C}, B:${analytics.levelCounts.B}, SB:${analytics.levelCounts.SB}) &amp; indikator TP lemah.</p>
             </div>
-            <button type="button" id="assGenRemedialBtn" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700">Buat Draf Otomatis</button>
+            <button type="button" data-asm-action="ai-remedial" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700">Buat Saran Strategi dengan AI</button>
           </div>
-          <div class="rounded-xl border border-slate-200 bg-slate-50 p-3 text-[11px] text-slate-600">
-            <strong>Payload Anonim yang Digunakan:</strong>
-            <pre class="mt-1 overflow-x-auto whitespace-pre-wrap">${escapeHtml(JSON.stringify(anonPayload, null, 2))}</pre>
-          </div>
-          <textarea id="assRemedialDraftArea" rows="10" placeholder="Tekan 'Buat Draf Otomatis' atau ketik rencana remedial & pengayaan..." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs leading-relaxed">${escapeHtml(state.remedialDraft || "")}</textarea>
+          <textarea id="asm-remedial-area" rows="8" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs">${escapeHtml(state.docData.remedial_draft || "")}</textarea>
         </div>`;
     }
 
-    el.innerHTML = `
-      <main class="max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-5 flex-1">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h1 class="text-xl font-extrabold text-slate-900">Penilaian &amp; Evaluasi Terpadu</h1>
-            <p class="text-xs text-slate-500">Kalkulasi nilai, kesukaran soal, dan ketercapaian TP 100% deterministik (JavaScript lokal).</p>
-          </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <select id="assClassSelect" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold">
-              ${classes.map((c) => `<option value="${escapeHtml(c.id)}" ${state.classId === c.id ? "selected" : ""}>${escapeHtml(c.name)}</option>`).join("") || '<option value="">Pilih Kelas</option>'}
-            </select>
-            <select id="assSubjectSelect" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold">
-              <option value="">Semua Mapel</option>
-              ${subjects.map((s) => `<option value="${escapeHtml(s.id)}" ${state.subjectId === s.id ? "selected" : ""}>${escapeHtml(s.name)}</option>`).join("")}
-            </select>
-            <button type="button" onclick="window.MejaGuruShell && window.MejaGuruShell.navigate('beranda')" class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50">&larr; Beranda</button>
-          </div>
-        </div>
+    panel.innerHTML = `
+      <div class="flex gap-1.5 overflow-x-auto pb-1">
+        ${tabs.map((t) => `<button type="button" data-asm-tab="${t.id}" class="shrink-0 px-3 py-2 rounded-xl text-xs font-bold ${state.activeTab === t.id ? "bg-indigo-600 text-white" : "bg-white border border-slate-200 text-slate-700"}">${escapeHtml(t.label)}</button>`).join("")}
+      </div>
+      ${body}`;
 
-        <div class="flex items-center gap-2 overflow-x-auto pb-1">
-          ${tabs
-            .map(
-              (t) => `<button type="button" data-ass-tab="${t.id}" class="shrink-0 min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold transition ${state.activeTab === t.id ? "bg-indigo-600 text-white shadow-sm" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"}">${t.label}</button>`
-            )
-            .join("")}
-        </div>
+    if (state.activeTab === "nilai") renderChart(analytics);
+  }
 
-        ${tabBody}
-      </main>
-    `;
-
-    // Events
-    el.querySelectorAll("[data-ass-tab]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        state.activeTab = btn.dataset.assTab;
-        render();
-      });
-    });
-
-    el.querySelector("#assClassSelect")?.addEventListener("change", async (e) => {
-      state.classId = e.target.value;
-      await loadScoresForClass();
-      render();
-    });
-
-    el.querySelector("#assSubjectSelect")?.addEventListener("change", async (e) => {
-      state.subjectId = e.target.value;
-      await loadScoresForClass();
-      render();
-    });
-
-    el.querySelector("#assAddItemBtn")?.addEventListener("click", () => {
-      const nextNum = state.items.length + 1;
-      state.items.push({
-        id: `q${Date.now().toString(36)}`,
-        number: nextNum,
-        type: "pg",
-        tp_code: "TP.1",
-        indicator: "",
-        max_score: 1,
-        key_answer: ""
-      });
-      render();
-    });
-
-    el.querySelectorAll("[data-ass-item-field]").forEach((inp) => {
-      inp.addEventListener("change", (e) => {
-        const idx = Number(inp.dataset.idx);
-        const field = inp.dataset.assItemField;
-        if (!state.items[idx]) return;
-        state.items[idx][field] = field === "max_score" ? Number(e.target.value) || 1 : e.target.value;
-        if (field === "type") {
-          const meta = ITEM_TYPES.find((t) => t.value === e.target.value);
-          if (meta) state.items[idx].max_score = meta.defaultMax;
-        }
-        render();
-      });
-    });
-
-    el.querySelectorAll("[data-ass-del-item]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const idx = Number(btn.dataset.assDelItem);
-        state.items.splice(idx, 1);
-        render();
-      });
-    });
-
-    el.querySelector("#assKktpInput")?.addEventListener("change", (e) => {
-      state.kktpThreshold = Number(e.target.value) || 75;
-    });
-
-    el.querySelectorAll("[data-ass-rubric]").forEach((ta) => {
-      ta.addEventListener("input", (e) => {
-        state.rubric[ta.dataset.assRubric] = e.target.value;
-      });
-    });
-
-    el.querySelectorAll("[data-ass-score]").forEach((inp) => {
-      inp.addEventListener("change", (e) => {
-        const stuId = inp.dataset.assScore;
-        const itemId = inp.dataset.item;
-        if (!state.scoreMatrix[stuId]) state.scoreMatrix[stuId] = {};
-        state.scoreMatrix[stuId][itemId] = e.target.value === "" ? "" : Number(e.target.value);
-        render();
-      });
-    });
-
-    el.querySelector("#assSaveScoresBtn")?.addEventListener("click", () => saveScoresToIndexedDB(students));
-
-    el.querySelector("#assGenRemedialBtn")?.addEventListener("click", () => {
-      state.remedialDraft = generateDeterministicRemedialDraft(analytics);
-      const area = el.querySelector("#assRemedialDraftArea");
-      if (area) area.value = state.remedialDraft;
-      toast("Draf Remedial & Pengayaan anonim berhasil dibuat.", "success");
-    });
-
-    el.querySelector("#assRemedialDraftArea")?.addEventListener("input", (e) => {
-      state.remedialDraft = e.target.value;
+  function renderChart(analytics) {
+    const canvas = document.getElementById("asm-difficulty-chart");
+    if (!canvas || !global.Chart) return;
+    if (state.chartInstance) {
+      state.chartInstance.destroy();
+      state.chartInstance = null;
+    }
+    state.chartInstance = new global.Chart(canvas, {
+      type: "bar",
+      data: {
+        labels: analytics.itemStats.map((_, i) => `S${i + 1}`),
+        datasets: [{
+          label: "Indeks Kesukaran (p)",
+          data: analytics.itemStats.map((it) => it.pIndex),
+          backgroundColor: analytics.itemStats.map((it) => (it.pIndex > 0.7 ? "#10b981" : it.pIndex >= 0.3 ? "#f59e0b" : "#ef4444"))
+        }]
+      },
+      options: { responsive: true, scales: { y: { min: 0, max: 1 } } }
     });
   }
 
-  window.MejaGuruAssessment = {
+  /* ------------------------------------------------------------------ */
+  /* 7. DELEGASI EVENT TERISOLASI DI #asm-view                           */
+  /* ------------------------------------------------------------------ */
+  function bindEventsOnce() {
+    if (state.initialized) return;
+    const root = getViewRoot();
+    if (!root) return;
+    state.initialized = true;
+
+    root.addEventListener("click", async (e) => {
+      const tabBtn = e.target.closest("[data-asm-tab]");
+      if (tabBtn) {
+        state.activeTab = tabBtn.dataset.asmTab;
+        renderEditorTabs();
+        return;
+      }
+
+      const actBtn = e.target.closest("[data-asm-action]");
+      if (!actBtn) return;
+      const act = actBtn.dataset.asmAction;
+
+      if (act === "go-master") {
+        global.MejaGuruUI?.navigateTo?.("master-view", { returnTo: "asm-view" });
+      } else if (act === "set-mode") {
+        state.mode = actBtn.dataset.asmMode || "wizard";
+        renderShell();
+      } else if (act === "wiz-next") {
+        state.wizardStep = Math.min(3, state.wizardStep + 1);
+        renderShell();
+      } else if (act === "wiz-prev") {
+        state.wizardStep = Math.max(1, state.wizardStep - 1);
+        renderShell();
+      } else if (act === "add-new-tp") {
+        const newTp = {
+          id: genId("tp"),
+          subject_id: state.selectedSubjectId,
+          semester_id: state.context.semester_id,
+          kode_tp: `TP ${state.tpList.length + 1}`,
+          tujuan_pembelajaran: "Tujuan pembelajaran baru",
+          materi_pokok: "Materi pokok"
+        };
+        if (typeof global.AppStore.saveTP === "function") await global.AppStore.saveTP(newTp);
+        state.tpList.push(newTp);
+        state.selectedTpIds.push(newTp.id);
+        renderWizardStep2();
+        toast("TP baru ditambahkan & disinkronkan.", "success");
+      } else if (act === "start-generate") {
+        await runStagedGeneration(null);
+      } else if (act === "abort-generate") {
+        if (state.abortController) state.abortController.abort();
+      } else if (act === "retry-stage") {
+        await runStagedGeneration(state.failedStage);
+      } else if (act === "cancel-preview") {
+        state.showPreviewModal = false;
+        renderShell();
+      } else if (act === "apply-preview") {
+        await applyStagedDraft();
+      } else if (act === "add-kisi") {
+        state.docData.kisi_kisi.push({ id: genId("kisi"), no: state.docData.kisi_kisi.length + 1, tp_kode: "TP 1", indikator: "", tipe: "PG", bobot: 1 });
+        persistDocumentDebounced();
+        renderEditorTabs();
+      } else if (act === "del-kisi") {
+        state.docData.kisi_kisi.splice(Number(actBtn.dataset.asmIdx), 1);
+        persistDocumentDebounced();
+        renderEditorTabs();
+      } else if (act === "add-soal") {
+        state.docData.soal.push({ id: genId("q"), no: state.docData.soal.length + 1, tipe: "PG", pertanyaan: "", opsi: ["", "", "", ""], kunci: "A", pedoman: "", bobot: 1 });
+        persistDocumentDebounced();
+        renderEditorTabs();
+      } else if (act === "del-soal") {
+        state.docData.soal.splice(Number(actBtn.dataset.asmIdx), 1);
+        persistDocumentDebounced();
+        renderEditorTabs();
+      } else if (act === "export-xlsx") {
+        await exportAnalysisExcel();
+      } else if (act === "export-docx") {
+        await exportAssessmentToDocx();
+      } else if (act === "ai-remedial") {
+        const analytics = computeAnalytics();
+        const weakTps = analytics.tpStats.filter((t) => t.isWeak).map((t) => `${t.tp_kode} (${t.avgMasteryPct}%)`).join(", ");
+        state.docData.remedial_draft = `PROGRAM REMEDIAL & PENGAYAAN — ${state.config.title}\n\n1. Remedial (PB: ${analytics.levelCounts.PB}, C: ${analytics.levelCounts.C} murid)\nFokus TP: ${weakTps || "Penguatan konsep inti"}\n\n2. Pengayaan (B: ${analytics.levelCounts.B}, SB: ${analytics.levelCounts.SB} murid)\nStrategi: Soal HOTS dan proyek mini.`;
+        await persistDocumentNow();
+        renderEditorTabs();
+        toast("Saran strategi anonim berhasil dibuat.", "success");
+      }
+    });
+
+    root.addEventListener("change", async (e) => {
+      if (e.target.id === "asm-wiz-subject") {
+        state.selectedSubjectId = e.target.value;
+        await loadAllData();
+        renderShell();
+      } else if (e.target.dataset?.asmTpCheck) {
+        const id = e.target.dataset.asmTpCheck;
+        if (e.target.checked) {
+          if (!state.selectedTpIds.includes(id)) state.selectedTpIds.push(id);
+        } else {
+          state.selectedTpIds = state.selectedTpIds.filter((x) => x !== id);
+        }
+      } else if (e.target.dataset?.asmCount) {
+        state.config.counts[e.target.dataset.asmCount] = Math.max(0, parseInt(e.target.value, 10) || 0);
+        renderWizardStep2();
+      } else if (e.target.id === "asm-cfg-title") {
+        state.config.title = e.target.value;
+      } else if (e.target.id === "asm-cfg-jenis") {
+        state.config.jenis = e.target.value;
+      } else if (e.target.id === "asm-cfg-mode") {
+        state.config.ai_mode = e.target.value;
+      } else if (e.target.id === "asm-chk-lkpd") {
+        state.config.include_lkpd = e.target.checked;
+      } else if (e.target.id === "asm-chk-kktp") {
+        state.config.include_kktp = e.target.checked;
+      } else if (e.target.dataset?.asmScoreStu && e.target.dataset?.asmScoreItem) {
+        const stuId = e.target.dataset.asmScoreStu;
+        const itemId = e.target.dataset.asmScoreItem;
+        if (!state.scoreMatrix[stuId]) state.scoreMatrix[stuId] = {};
+        state.scoreMatrix[stuId][itemId] = e.target.value === "" ? "" : Number(e.target.value);
+        persistDocumentDebounced();
+        renderEditorTabs();
+      }
+    });
+
+    root.addEventListener("input", (e) => {
+      if (e.target.dataset?.asmKisiIdx !== undefined && e.target.dataset?.asmField) {
+        const idx = Number(e.target.dataset.asmKisiIdx);
+        const f = e.target.dataset.asmField;
+        if (state.docData.kisi_kisi[idx]) {
+          state.docData.kisi_kisi[idx][f] = f === "bobot" ? Number(e.target.value) || 1 : e.target.value;
+          persistDocumentDebounced();
+        }
+      } else if (e.target.dataset?.asmSoalIdx !== undefined && e.target.dataset?.asmField) {
+        const idx = Number(e.target.dataset.asmSoalIdx);
+        const f = e.target.dataset.asmField;
+        if (state.docData.soal[idx]) {
+          state.docData.soal[idx][f] = f === "bobot" ? Number(e.target.value) || 1 : e.target.value;
+          persistDocumentDebounced();
+        }
+      } else if (e.target.dataset?.asmKktp) {
+        state.docData.kktp_rubric[e.target.dataset.asmKktp] = e.target.value;
+        persistDocumentDebounced();
+      } else if (e.target.id === "asm-lkpd-input") {
+        state.docData.lkpd = e.target.value;
+        persistDocumentDebounced();
+      } else if (e.target.id === "asm-remedial-area") {
+        state.docData.remedial_draft = e.target.value;
+        persistDocumentDebounced();
+      }
+    });
+
+    if (global.EventBus && global.EventBus.EVENTS) {
+      global.EventBus.on(
+        global.EventBus.EVENTS.CONTEXT_CHANGED,
+        async () => {
+          await loadAllData();
+          if (!getViewRoot()?.classList.contains("hidden")) renderShell();
+        },
+        OWNER_KEY
+      );
+      global.EventBus.on(
+        global.EventBus.EVENTS.DATA_UPDATED,
+        async (payload) => {
+          const relevant = ["subjects", "curriculum_cp_tp", "students", "classes"];
+          if (payload && relevant.includes(payload.entity)) {
+            await loadAllData();
+            if (!getViewRoot()?.classList.contains("hidden")) renderShell();
+          }
+        },
+        OWNER_KEY
+      );
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 8. API PUBLIK                                                       */
+  /* ------------------------------------------------------------------ */
+  async function open() {
+    bindEventsOnce();
+    await loadAllData();
+    renderShell();
+  }
+
+  global.MejaGuruAssessment = Object.freeze({
     ITEM_TYPES,
     KKTP_LEVELS,
     open,
-    render,
+    render: renderShell,
     computeAnalytics,
-    buildAnonymousRemedialPayload
-  };
-})();
+    exportAnalysisExcel,
+    exportAssessmentToDocx
+  });
+})(typeof window !== "undefined" ? window : globalThis);
