@@ -2,19 +2,24 @@
  * MejaGuru — Fondasi Penyimpanan Tunggal (IndexedDB)
  * File: js/core/storage.js
  * Global: window.AppStore
- * Database: mejaguru_db_v2 (version 1)
+ * Database: mejaguru_db_v2 (version 2)
  *
- * Seluruh relasi antar entitas menggunakan ID tetap:
- * academic_year_id, semester_id, class_id, subject_id, cp_id, tp_id, modul_id, assessment_id.
- * Tidak menyimpan teks placeholder palsu; kolom kosong disimpan sebagai "".
+ * Arsitektur v2:
+ * - academic_years & semesters bersifat GLOBAL dengan ID deterministik (anti-duplikat).
+ * - 2 mode profil: "guru_kelas" & "guru_mapel" di atas 1 sumber data relasional tunggal.
+ * - Relasi kelas <-> mata pelajaran WAJIB melalui object store teaching_assignments.
+ * - Store students HANYA memiliki kunci induk class_id (tidak pernah subject_id / profile_id).
+ * - Tidak menyimpan teks placeholder palsu; kolom kosong disimpan sebagai "".
  */
 (function (global) {
   "use strict";
 
   const DB_NAME = "mejaguru_db_v2";
-  const DB_VERSION = 1;
+  const DB_VERSION = 2;
   const LEGACY_BACKUP_KEY = "eduplan_legacy_backup_v1";
   const MIGRATION_FLAG_KEY = "mejaguru_v2_migrated";
+  const DEDUP_FLAG_KEY = "mejaguru_master_dedup_v2";
+  const DEDUP_BACKUP_KEY = "mejaguru_dedup_backup_v2";
   const ACTIVE_CONTEXT_SETTING_KEY = "active_context";
   const MAX_WORKING_SNAPSHOTS = 10;
 
@@ -26,6 +31,7 @@
     semesters: "semesters",
     classes: "classes",
     subjects: "subjects",
+    teaching_assignments: "teaching_assignments",
     students: "students",
     academic_calendar_events: "academic_calendar_events",
     schedules: "schedules",
@@ -54,9 +60,10 @@
 
   let dbInstance = null;
   let initPromise = null;
+  let memoryDedupBackup = null;
 
   /* ------------------------------------------------------------------ */
-  /* UTILITAS DASAR                                                      */
+  /* HELPER DETERMINISTIK & UTILITAS DASAR                               */
   /* ------------------------------------------------------------------ */
 
   function nowISO() {
@@ -87,6 +94,58 @@
     return str;
   }
 
+  function normalizeYearLabel(label) {
+    const raw = String(label ?? "").trim();
+    if (!raw) return "2026/2027";
+    const match = raw.match(/(\d{4})\s*[-/–—]\s*(\d{4})/);
+    if (match) return `${match[1]}/${match[2]}`;
+    const single = raw.match(/(\d{4})/);
+    if (single) {
+      const y1 = Number(single[1]);
+      return `${y1}/${y1 + 1}`;
+    }
+    return raw.replace(/\s*\/\s*/g, "/").replace(/\s+/g, " ");
+  }
+
+  function buildYearId(label) {
+    const normalized = normalizeYearLabel(label);
+    const key = normalized.replace(/[^0-9]/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "");
+    return `ay_${key || "2026_2027"}`;
+  }
+
+  function normalizeTermNumber(term) {
+    if (term === 2 || term === "2") return 2;
+    const s = String(term ?? "").trim().toLowerCase();
+    if (s.includes("genap") || s.includes("2") || s.includes("ii")) return 2;
+    return 1;
+  }
+
+  function buildSemesterId(yearLabel, term) {
+    const normalized = normalizeYearLabel(yearLabel);
+    const key = normalized.replace(/[^0-9]/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "");
+    const termNum = normalizeTermNumber(term);
+    return `sem_${key || "2026_2027"}_${termNum}`;
+  }
+
+  function buildAssignmentId(semesterId, classId, subjectId) {
+    return `ta_${String(semesterId || "global")}_${String(classId || "")}_${String(subjectId || "")}`;
+  }
+
+  function normalizeClassName(name) {
+    return String(name ?? "")
+      .trim()
+      .toLowerCase()
+      .replace(/^kelas\s+/i, "")
+      .replace(/\s+/g, " ");
+  }
+
+  function normalizeStudentName(name) {
+    return String(name ?? "")
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, " ");
+  }
+
   function normalizeDocStatus(rawStatus) {
     const s = String(rawStatus ?? "").trim().toLowerCase();
     if (s === "disetujui" || s === "approved") return "disetujui";
@@ -109,6 +168,7 @@
   function emitContextChanged(ctx) {
     const evName = global.EventBus?.EVENTS?.CONTEXT_CHANGED || "mejaguru:context-changed";
     emitEvent(evName, {
+      active_profile_id: ctx.active_profile_id || "",
       academic_year_id: ctx.academic_year_id || "",
       semester_id: ctx.semester_id || "",
       class_id: ctx.class_id || "",
@@ -162,6 +222,13 @@
         if (!db.objectStoreNames.contains(STORES.subjects)) {
           const st = db.createObjectStore(STORES.subjects, { keyPath: "id" });
           st.createIndex("by_class", "class_id", { unique: false });
+        }
+        if (!db.objectStoreNames.contains(STORES.teaching_assignments)) {
+          const st = db.createObjectStore(STORES.teaching_assignments, { keyPath: "id" });
+          st.createIndex("by_semester", "semester_id", { unique: false });
+          st.createIndex("by_profile", "profile_id", { unique: false });
+          st.createIndex("by_class", "class_id", { unique: false });
+          st.createIndex("by_subject", "subject_id", { unique: false });
         }
         if (!db.objectStoreNames.contains(STORES.students)) {
           const st = db.createObjectStore(STORES.students, { keyPath: "id" });
@@ -337,7 +404,6 @@
       counts: {}
     };
 
-    // Buat backup otomatis ke eduplan_legacy_backup_v1 tanpa menghapus kunci lama
     if (count > 0) {
       try {
         if (!global.localStorage.getItem(LEGACY_BACKUP_KEY)) {
@@ -355,7 +421,6 @@
       }
     }
 
-    // 1. Migrasi profil guru & sekolah
     const rawProfiles = parseSafeJSON(legacy.eduplan_profile, []);
     const profilesArr = Array.isArray(rawProfiles)
       ? rawProfiles
@@ -367,9 +432,11 @@
     const primaryProf =
       profilesArr.find((p) => p && p.id === activeLegacyProfId) || profilesArr[0] || null;
 
+    let migratedProfileId = "";
     if (primaryProf) {
       const schoolId = `sch_${primaryProf.id || "primary"}`;
       const teacherId = `prof_${primaryProf.id || "primary"}`;
+      migratedProfileId = teacherId;
       await idbPut(STORES.schools, {
         id: schoolId,
         name: cleanText(primaryProf.satuan_pendidikan),
@@ -383,22 +450,25 @@
         school_id: schoolId,
         name: cleanText(primaryProf.nama_penyusun),
         nip: cleanText(primaryProf.nip_penyusun),
+        teaching_mode: "guru_kelas",
+        homeroom_class_id: "",
+        is_active: true,
         updated_at: nowISO()
       });
       migrationReport.counts.teacher_profiles = 1;
       migrationReport.counts.schools = 1;
     }
 
-    // 2. Migrasi kelas
     const rawClasses = parseSafeJSON(legacy.eduplan_classes, []);
     const classesArr = Array.isArray(rawClasses) ? rawClasses : [];
-    const defaultYearId = "ay_2026_2027";
-    const defaultSemId = "sem_2026_2027_1";
+    const defaultYearLabel = normalizeYearLabel("2026/2027");
+    const defaultYearId = buildYearId(defaultYearLabel);
+    const defaultSemId = buildSemesterId(defaultYearLabel, 1);
 
     if (classesArr.length > 0) {
       await idbPut(STORES.academic_years, {
         id: defaultYearId,
-        label: "2026/2027",
+        label: defaultYearLabel,
         is_active: true,
         created_at: nowISO(),
         updated_at: nowISO()
@@ -418,6 +488,7 @@
         .map((c) => ({
           id: String(c.id),
           academic_year_id: defaultYearId,
+          school_id: "",
           name: cleanText(c.name || c.nama_kelas),
           fase: cleanText(c.fase),
           created_at: nowISO(),
@@ -427,7 +498,6 @@
       migrationReport.counts.classes = classRecords.length;
     }
 
-    // 3. Migrasi dokumen Modul Ajar & snapshot revisi
     const rawDocs = parseSafeJSON(legacy.eduplan_documents, []);
     const docsArr = Array.isArray(rawDocs) ? rawDocs : [];
     let migratedDocs = 0;
@@ -486,15 +556,15 @@
     migrationReport.counts.documents = migratedDocs;
     migrationReport.counts.document_snapshots = migratedSnapshots;
 
-    // 4. Set konteks aktif default bila belum ada
     const existingCtx = await idbGet(STORES.settings, ACTIVE_CONTEXT_SETTING_KEY);
     if (!existingCtx) {
       await idbPut(STORES.settings, {
         key: ACTIVE_CONTEXT_SETTING_KEY,
         value: {
+          active_profile_id: migratedProfileId,
           academic_year_id: classesArr.length > 0 ? defaultYearId : "",
           semester_id: classesArr.length > 0 ? defaultSemId : "",
-          class_id: activeLegacyProfId || (classesArr[0] && classesArr[0].id) || "",
+          class_id: (classesArr[0] && classesArr[0].id) || "",
           subject_id: ""
         },
         updated_at: nowISO()
@@ -510,6 +580,329 @@
   }
 
   /* ------------------------------------------------------------------ */
+  /* DEDUPLIKASI MASTER DATA (BERJALAN AMAN 1x SAAT INIT)                */
+  /* ------------------------------------------------------------------ */
+
+  async function deduplicateMasterData() {
+    const flag = await idbGet(STORES.settings, DEDUP_FLAG_KEY);
+    if (flag && flag.value === true) {
+      return { skipped: true };
+    }
+
+    // 1. Backup snapshot sebelum merge (memori + localStorage bila muat)
+    const snapshot = {};
+    for (const storeName of Object.values(STORES)) {
+      snapshot[storeName] = await idbGetAll(storeName);
+    }
+    memoryDedupBackup = deepClone(snapshot);
+    try {
+      global.localStorage.setItem(
+        DEDUP_BACKUP_KEY,
+        JSON.stringify({ backed_up_at: nowISO(), data: snapshot })
+      );
+    } catch {
+      // Abaikan bila quota localStorage penuh; backup tetap ada di memori
+    }
+
+    const report = {
+      executed_at: nowISO(),
+      years_merged: 0,
+      semesters_merged: 0,
+      classes_merged: 0,
+      students_deduped: 0,
+      assignments_backfilled: 0
+    };
+
+    const yearIdMap = new Map();
+    const semIdMap = new Map();
+    const classIdMap = new Map();
+
+    // 2. Gabungkan academic_years berlabel ternormalisasi sama
+    const years = snapshot.academic_years;
+    const canonicalYears = new Map();
+    const yearsToDelete = [];
+
+    for (const y of years) {
+      if (!y || !y.id) continue;
+      const normLabel = normalizeYearLabel(y.label);
+      const canonId = buildYearId(normLabel);
+      yearIdMap.set(y.id, canonId);
+
+      const existing = canonicalYears.get(canonId);
+      if (!existing) {
+        canonicalYears.set(canonId, {
+          ...y,
+          id: canonId,
+          label: normLabel,
+          is_active: Boolean(y.is_active),
+          updated_at: nowISO()
+        });
+      } else {
+        existing.is_active = Boolean(existing.is_active || y.is_active);
+        if (y.created_at && (!existing.created_at || y.created_at < existing.created_at)) {
+          existing.created_at = y.created_at;
+        }
+        report.years_merged += 1;
+      }
+
+      if (y.id !== canonId) {
+        yearsToDelete.push(y.id);
+      }
+    }
+
+    if (canonicalYears.size > 0) {
+      await idbPutMany(STORES.academic_years, [...canonicalYears.values()]);
+    }
+
+    // 3. Gabungkan semesters duplikat pada tahun & term sama
+    const semesters = snapshot.semesters;
+    const canonicalSemesters = new Map();
+    const semsToDelete = [];
+
+    for (const s of semesters) {
+      if (!s || !s.id) continue;
+      const mappedYearId = yearIdMap.get(s.academic_year_id) || buildYearId("2026/2027");
+      const yearObj = canonicalYears.get(mappedYearId);
+      const yearLabel = yearObj ? yearObj.label : normalizeYearLabel(mappedYearId.replace(/^ay_/, "").replace(/_/g, "/"));
+      const termNum = normalizeTermNumber(s.semester_number || s.label);
+      const canonSemId = buildSemesterId(yearLabel, termNum);
+      semIdMap.set(s.id, canonSemId);
+
+      const existing = canonicalSemesters.get(canonSemId);
+      if (!existing) {
+        canonicalSemesters.set(canonSemId, {
+          ...s,
+          id: canonSemId,
+          academic_year_id: mappedYearId,
+          label: termNum === 2 ? "Genap" : "Ganjil",
+          semester_number: termNum,
+          is_active: Boolean(s.is_active),
+          updated_at: nowISO()
+        });
+      } else {
+        existing.is_active = Boolean(existing.is_active || s.is_active);
+        existing.start_date = existing.start_date || s.start_date || "";
+        existing.end_date = existing.end_date || s.end_date || "";
+        report.semesters_merged += 1;
+      }
+
+      if (s.id !== canonSemId) {
+        semsToDelete.push(s.id);
+      }
+    }
+
+    if (canonicalSemesters.size > 0) {
+      await idbPutMany(STORES.semesters, [...canonicalSemesters.values()]);
+    }
+
+    // 4. Gabungkan classes duplikat dalam 1 tahun ajaran & sekolah dengan nama ternormalisasi sama
+    const classes = snapshot.classes;
+    const classGroupMap = new Map();
+    const classesToDelete = [];
+    const classesToPut = [];
+
+    for (const c of classes) {
+      if (!c || !c.id) continue;
+      const mappedYearId = yearIdMap.get(c.academic_year_id) || c.academic_year_id || "";
+      const normName = normalizeClassName(c.name);
+      const groupKey = `${mappedYearId}__${c.school_id || ""}__${normName}`;
+
+      if (!classGroupMap.has(groupKey)) {
+        const updated = {
+          ...c,
+          academic_year_id: mappedYearId,
+          updated_at: nowISO()
+        };
+        classGroupMap.set(groupKey, updated);
+        classIdMap.set(c.id, c.id);
+        classesToPut.push(updated);
+      } else {
+        const master = classGroupMap.get(groupKey);
+        classIdMap.set(c.id, master.id);
+        master.fase = master.fase || c.fase || "";
+        master.grade_level = master.grade_level || c.grade_level || "";
+        if (c.id !== master.id) {
+          classesToDelete.push(c.id);
+          report.classes_merged += 1;
+        }
+      }
+    }
+
+    if (classesToPut.length > 0) {
+      await idbPutMany(STORES.classes, classesToPut);
+    }
+
+    // 5. Gabungkan & dedup students dalam masing-masing class_id
+    const students = snapshot.students;
+    const studentsByClassAndName = new Map();
+    const studentsToPut = [];
+    const studentsToDelete = [];
+
+    for (const st of students) {
+      if (!st || !st.id) continue;
+      const mappedClassId = classIdMap.get(st.class_id) || st.class_id || "";
+      const normName = normalizeStudentName(st.name);
+      const key = `${mappedClassId}__${normName}`;
+
+      if (!studentsByClassAndName.has(key)) {
+        const cleanRec = {
+          id: st.id,
+          class_id: mappedClassId,
+          absen_no: Number(st.absen_no) || 0,
+          name: cleanText(st.name),
+          gender: st.gender === "L" || st.gender === "P" ? st.gender : "",
+          is_active: st.is_active !== false,
+          is_sample: Boolean(st.is_sample),
+          created_at: st.created_at || nowISO(),
+          updated_at: nowISO()
+        };
+        studentsByClassAndName.set(key, cleanRec);
+        studentsToPut.push(cleanRec);
+      } else {
+        const master = studentsByClassAndName.get(key);
+        master.gender = master.gender || st.gender || "";
+        if (!master.absen_no && st.absen_no) master.absen_no = Number(st.absen_no);
+        studentsToDelete.push(st.id);
+        report.students_deduped += 1;
+      }
+    }
+
+    if (studentsToPut.length > 0) {
+      await idbPutMany(STORES.students, studentsToPut);
+    }
+
+    // 6. Remap foreign key di seluruh store terkait
+    const remapRecord = (rec) => {
+      let changed = false;
+      const next = { ...rec };
+      if (next.academic_year_id && yearIdMap.has(next.academic_year_id) && yearIdMap.get(next.academic_year_id) !== next.academic_year_id) {
+        next.academic_year_id = yearIdMap.get(next.academic_year_id);
+        changed = true;
+      }
+      if (next.semester_id && semIdMap.has(next.semester_id) && semIdMap.get(next.semester_id) !== next.semester_id) {
+        next.semester_id = semIdMap.get(next.semester_id);
+        changed = true;
+      }
+      if (next.class_id && classIdMap.has(next.class_id) && classIdMap.get(next.class_id) !== next.class_id) {
+        next.class_id = classIdMap.get(next.class_id);
+        changed = true;
+      }
+      return { next, changed };
+    };
+
+    const fkStores = [
+      STORES.teaching_assignments,
+      STORES.academic_calendar_events,
+      STORES.schedules,
+      STORES.curriculum_cp_tp,
+      STORES.documents,
+      STORES.journal_entries,
+      STORES.attendance_records,
+      STORES.assessment_scores
+    ];
+
+    for (const storeName of fkStores) {
+      const rows = snapshot[storeName] || [];
+      const updates = [];
+      for (const row of rows) {
+        const { next, changed } = remapRecord(row);
+        if (changed) updates.push(next);
+      }
+      if (updates.length > 0) {
+        await idbPutMany(storeName, updates);
+      }
+    }
+
+    // Backfill teaching_assignments dari subjects.class_id lama bila belum ada
+    const profiles = snapshot.teacher_profiles || [];
+    const defaultProfileId = profiles[0]?.id || "";
+    const defaultSemId =
+      [...canonicalSemesters.values()].find((s) => s.is_active)?.id ||
+      [...canonicalSemesters.values()][0]?.id ||
+      buildSemesterId("2026/2027", 1);
+
+    const existingAssignments = new Set((snapshot.teaching_assignments || []).map((a) => a.id));
+    const backfilledAssignments = [];
+
+    for (const subj of snapshot.subjects || []) {
+      if (!subj || !subj.id || !subj.class_id) continue;
+      const mappedClassId = classIdMap.get(subj.class_id) || subj.class_id;
+      const clsObj = classesToPut.find((c) => c.id === mappedClassId);
+      const yrId = clsObj?.academic_year_id || buildYearId("2026/2027");
+      const semObj = [...canonicalSemesters.values()].find((s) => s.academic_year_id === yrId);
+      const targetSemId = semObj?.id || defaultSemId;
+      const taId = buildAssignmentId(targetSemId, mappedClassId, subj.id);
+
+      if (!existingAssignments.has(taId)) {
+        existingAssignments.add(taId);
+        backfilledAssignments.push({
+          id: taId,
+          academic_year_id: yrId,
+          semester_id: targetSemId,
+          profile_id: defaultProfileId,
+          class_id: mappedClassId,
+          subject_id: subj.id,
+          jp_per_week: Number(subj.jp_per_week) || 4,
+          is_sample: Boolean(subj.is_sample),
+          updated_at: nowISO()
+        });
+        report.assignments_backfilled += 1;
+      }
+    }
+
+    if (backfilledAssignments.length > 0) {
+      await idbPutMany(STORES.teaching_assignments, backfilledAssignments);
+    }
+
+    // Remap active_context di settings
+    const ctxSetting = await idbGet(STORES.settings, ACTIVE_CONTEXT_SETTING_KEY);
+    if (ctxSetting && ctxSetting.value) {
+      const val = { ...ctxSetting.value };
+      if (val.academic_year_id && yearIdMap.has(val.academic_year_id)) {
+        val.academic_year_id = yearIdMap.get(val.academic_year_id);
+      }
+      if (val.semester_id && semIdMap.has(val.semester_id)) {
+        val.semester_id = semIdMap.get(val.semester_id);
+      }
+      if (val.class_id && classIdMap.has(val.class_id)) {
+        val.class_id = classIdMap.get(val.class_id);
+      }
+      await idbPut(STORES.settings, {
+        key: ACTIVE_CONTEXT_SETTING_KEY,
+        value: val,
+        updated_at: nowISO()
+      });
+    }
+
+    // 7. Pastikan semua teacher_profiles memiliki field teaching_mode & homeroom_class_id
+    if (profiles.length > 0) {
+      const updatedProfiles = profiles.map((p, idx) => ({
+        ...p,
+        teaching_mode: p.teaching_mode === "guru_mapel" ? "guru_mapel" : "guru_kelas",
+        homeroom_class_id: p.homeroom_class_id ? classIdMap.get(p.homeroom_class_id) || p.homeroom_class_id : "",
+        is_active: p.is_active !== undefined ? Boolean(p.is_active) : idx === 0,
+        updated_at: nowISO()
+      }));
+      await idbPutMany(STORES.teacher_profiles, updatedProfiles);
+    }
+
+    // 8. Hapus duplikat SETELAH seluruh FK berhasil di-remap
+    for (const id of studentsToDelete) await idbDelete(STORES.students, id);
+    for (const id of classesToDelete) await idbDelete(STORES.classes, id);
+    for (const id of semsToDelete) await idbDelete(STORES.semesters, id);
+    for (const id of yearsToDelete) await idbDelete(STORES.academic_years, id);
+
+    await idbPut(STORES.settings, {
+      key: DEDUP_FLAG_KEY,
+      value: true,
+      report,
+      updated_at: nowISO()
+    });
+
+    return report;
+  }
+
+  /* ------------------------------------------------------------------ */
   /* INIT & KONTEKS AKTIF                                                */
   /* ------------------------------------------------------------------ */
 
@@ -518,6 +911,7 @@
       initPromise = (async () => {
         await openDatabase();
         await runLegacyMigrationIfNeeded();
+        await deduplicateMasterData();
         emitEvent(global.EventBus?.EVENTS?.READY || "mejaguru:ready", {
           dbName: DB_NAME,
           version: DB_VERSION
@@ -542,6 +936,7 @@
     const rec = await idbGet(STORES.settings, ACTIVE_CONTEXT_SETTING_KEY);
     const val = rec && rec.value && typeof rec.value === "object" ? rec.value : {};
     return {
+      active_profile_id: String(val.active_profile_id || ""),
       academic_year_id: String(val.academic_year_id || ""),
       semester_id: String(val.semester_id || ""),
       class_id: String(val.class_id || ""),
@@ -553,6 +948,8 @@
     await ensureReady();
     const current = await getActiveContext();
     const next = {
+      active_profile_id:
+        partial.active_profile_id !== undefined ? String(partial.active_profile_id || "") : current.active_profile_id,
       academic_year_id:
         partial.academic_year_id !== undefined ? String(partial.academic_year_id || "") : current.academic_year_id,
       semester_id: partial.semester_id !== undefined ? String(partial.semester_id || "") : current.semester_id,
@@ -568,14 +965,129 @@
     return next;
   }
 
+  async function getValidActiveContext() {
+    await ensureReady();
+    const ctx = await getActiveContext();
+    const next = { ...ctx };
+    let changed = false;
+
+    const profiles = await getProfiles();
+    if (profiles.length > 0 && !profiles.some((p) => p.id === next.active_profile_id)) {
+      const activeProf = profiles.find((p) => p.is_active) || profiles[0];
+      next.active_profile_id = activeProf.id;
+      changed = true;
+    }
+
+    const years = await getAcademicYears();
+    if (years.length > 0 && !years.some((y) => y.id === next.academic_year_id)) {
+      const activeYear = years.find((y) => y.is_active) || years[0];
+      next.academic_year_id = activeYear.id;
+      changed = true;
+    }
+
+    const semesters = await getSemesters(next.academic_year_id || undefined);
+    if (semesters.length > 0 && !semesters.some((s) => s.id === next.semester_id)) {
+      const activeSem = semesters.find((s) => s.is_active) || semesters[0];
+      next.semester_id = activeSem.id;
+      changed = true;
+    }
+
+    const assignments = await getAssignments({
+      semester_id: next.semester_id || undefined,
+      profile_id: next.active_profile_id || undefined
+    });
+
+    const isPairValid = assignments.some(
+      (a) => a.class_id === next.class_id && a.subject_id === next.subject_id
+    );
+
+    if (assignments.length > 0 && !isPairValid) {
+      const matchClass = assignments.find((a) => a.class_id === next.class_id);
+      const matchSubj = assignments.find((a) => a.subject_id === next.subject_id);
+      const picked = matchClass || matchSubj || assignments[0];
+      next.class_id = picked.class_id;
+      next.subject_id = picked.subject_id;
+      changed = true;
+    } else if (assignments.length === 0) {
+      const classes = await getClasses(
+        next.academic_year_id ? { academic_year_id: next.academic_year_id } : {}
+      );
+      if (classes.length > 0 && !classes.some((c) => c.id === next.class_id)) {
+        next.class_id = classes[0].id;
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      await setActiveContext(next);
+    }
+    return next;
+  }
+
   /* ------------------------------------------------------------------ */
-  /* PROFIL GURU & SEKOLAH                                               */
+  /* PROFIL GURU (MULTI-PROFIL: guru_kelas & guru_mapel) & SEKOLAH       */
   /* ------------------------------------------------------------------ */
+
+  async function getProfiles() {
+    await ensureReady();
+    const list = await idbGetAll(STORES.teacher_profiles);
+    return list.sort((a, b) => {
+      if (Boolean(b.is_active) !== Boolean(a.is_active)) return b.is_active ? 1 : -1;
+      return String(a.name || "").localeCompare(String(b.name || ""), "id");
+    });
+  }
 
   async function getTeacherProfile() {
     await ensureReady();
-    const list = await idbGetAll(STORES.teacher_profiles);
-    return list[0] || null;
+    const ctx = await getActiveContext();
+    const list = await getProfiles();
+    if (ctx.active_profile_id) {
+      const found = list.find((p) => p.id === ctx.active_profile_id);
+      if (found) return found;
+    }
+    return list.find((p) => p.is_active) || list[0] || null;
+  }
+
+  async function saveProfile(profile = {}) {
+    await ensureReady();
+    const id = String(profile.id || generateId("prof"));
+    const existing = await idbGet(STORES.teacher_profiles, id);
+    const mode = profile.teaching_mode === "guru_mapel" ? "guru_mapel" : existing?.teaching_mode === "guru_mapel" && !profile.teaching_mode ? "guru_mapel" : "guru_kelas";
+
+    const record = {
+      ...existing,
+      id,
+      school_id: String(profile.school_id ?? existing?.school_id ?? ""),
+      name: cleanText(profile.name ?? existing?.name),
+      nip: cleanText(profile.nip ?? existing?.nip),
+      role: cleanText(profile.role ?? existing?.role),
+      email: cleanText(profile.email ?? existing?.email),
+      teaching_mode: mode,
+      homeroom_class_id: mode === "guru_kelas" ? String(profile.homeroom_class_id ?? existing?.homeroom_class_id ?? "") : "",
+      is_active: profile.is_active !== undefined ? Boolean(profile.is_active) : Boolean(existing?.is_active),
+      updated_at: nowISO()
+    };
+
+    await idbPut(STORES.teacher_profiles, record);
+    emitDataUpdated("teacher_profiles", id, existing ? "update" : "create");
+    return record;
+  }
+
+  async function setActiveProfile(profileId) {
+    await ensureReady();
+    const profiles = await getProfiles();
+    const target = profiles.find((p) => p.id === profileId);
+    if (!target) return null;
+
+    const updates = profiles.map((p) => ({
+      ...p,
+      is_active: p.id === profileId,
+      updated_at: nowISO()
+    }));
+    await idbPutMany(STORES.teacher_profiles, updates);
+    await setActiveContext({ active_profile_id: profileId });
+    emitDataUpdated("teacher_profiles", profileId, "update");
+    return getValidActiveContext();
   }
 
   async function getSchool() {
@@ -587,41 +1099,37 @@
   async function saveProfileAndSchool(profile = {}, school = {}) {
     await ensureReady();
     const existingSchool = await getSchool();
-    const existingProfile = await getTeacherProfile();
+    const existingProfile = profile.id
+      ? await idbGet(STORES.teacher_profiles, profile.id)
+      : await getTeacherProfile();
 
     const schoolId = String(school.id || existingSchool?.id || generateId("sch"));
-    const teacherId = String(profile.id || existingProfile?.id || generateId("prof"));
 
     const schoolRecord = {
       id: schoolId,
-      name: cleanText(school.name),
-      npsn: cleanText(school.npsn),
-      address: cleanText(school.address),
-      city: cleanText(school.city),
-      principal_name: cleanText(school.principal_name),
-      principal_nip: cleanText(school.principal_nip),
-      updated_at: nowISO()
-    };
-
-    const profileRecord = {
-      id: teacherId,
-      school_id: schoolId,
-      name: cleanText(profile.name),
-      nip: cleanText(profile.nip),
-      role: cleanText(profile.role),
-      email: cleanText(profile.email),
+      name: cleanText(school.name ?? existingSchool?.name),
+      npsn: cleanText(school.npsn ?? existingSchool?.npsn),
+      address: cleanText(school.address ?? existingSchool?.address),
+      city: cleanText(school.city ?? existingSchool?.city),
+      principal_name: cleanText(school.principal_name ?? existingSchool?.principal_name),
+      principal_nip: cleanText(school.principal_nip ?? existingSchool?.principal_nip),
       updated_at: nowISO()
     };
 
     await idbPut(STORES.schools, schoolRecord);
-    await idbPut(STORES.teacher_profiles, profileRecord);
+    const profileRecord = await saveProfile({
+      ...profile,
+      id: existingProfile?.id || profile.id || generateId("prof"),
+      school_id: schoolId,
+      is_active: true
+    });
+
     emitDataUpdated("schools", schoolId, existingSchool ? "update" : "create");
-    emitDataUpdated("teacher_profiles", teacherId, existingProfile ? "update" : "create");
     return { profile: profileRecord, school: schoolRecord };
   }
 
   /* ------------------------------------------------------------------ */
-  /* TAHUN AJARAN & SEMESTER                                             */
+  /* TAHUN AJARAN & SEMESTER (GLOBAL & IDEMPOTENT)                       */
   /* ------------------------------------------------------------------ */
 
   async function getAcademicYears() {
@@ -632,13 +1140,14 @@
 
   async function saveAcademicYear(year = {}) {
     await ensureReady();
-    const id = String(year.id || generateId("ay"));
+    const normLabel = normalizeYearLabel(year.label || "2026/2027");
+    const id = buildYearId(normLabel);
     const existing = await idbGet(STORES.academic_years, id);
     const record = {
       ...existing,
       id,
-      label: cleanText(year.label),
-      is_active: Boolean(year.is_active),
+      label: normLabel,
+      is_active: year.is_active !== undefined ? Boolean(year.is_active) : Boolean(existing?.is_active ?? true),
       created_at: existing?.created_at || nowISO(),
       updated_at: nowISO()
     };
@@ -656,22 +1165,78 @@
 
   async function saveSemester(semester = {}) {
     await ensureReady();
-    const id = String(semester.id || generateId("sem"));
+    let yearLabel = "2026/2027";
+    let yearId = String(semester.academic_year_id || "");
+    if (yearId) {
+      const yearObj = await idbGet(STORES.academic_years, yearId);
+      if (yearObj?.label) yearLabel = normalizeYearLabel(yearObj.label);
+      else if (yearId.startsWith("ay_")) yearLabel = normalizeYearLabel(yearId.replace(/^ay_/, "").replace(/_/g, "/"));
+    } else if (semester.year_label) {
+      yearLabel = normalizeYearLabel(semester.year_label);
+      yearId = buildYearId(yearLabel);
+    }
+    if (!yearId) yearId = buildYearId(yearLabel);
+
+    const termNum = normalizeTermNumber(semester.semester_number || semester.label);
+    const id = buildSemesterId(yearLabel, termNum);
     const existing = await idbGet(STORES.semesters, id);
     const record = {
       ...existing,
       id,
-      academic_year_id: String(semester.academic_year_id || existing?.academic_year_id || ""),
-      label: cleanText(semester.label),
-      semester_number: Number(semester.semester_number) || 1,
-      start_date: cleanText(semester.start_date),
-      end_date: cleanText(semester.end_date),
-      is_active: Boolean(semester.is_active),
+      academic_year_id: yearId,
+      label: termNum === 2 ? "Genap" : "Ganjil",
+      semester_number: termNum,
+      start_date: cleanText(semester.start_date ?? existing?.start_date),
+      end_date: cleanText(semester.end_date ?? existing?.end_date),
+      is_active: semester.is_active !== undefined ? Boolean(semester.is_active) : Boolean(existing?.is_active ?? true),
       created_at: existing?.created_at || nowISO(),
       updated_at: nowISO()
     };
     await idbPut(STORES.semesters, record);
     emitDataUpdated("semesters", id, existing ? "update" : "create");
+    return record;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* TEACHING ASSIGNMENTS (RELASI TUNGGAL KELAS <-> MATA PELAJARAN)      */
+  /* ------------------------------------------------------------------ */
+
+  async function getAssignments(filter = {}) {
+    await ensureReady();
+    const list = await idbGetAll(STORES.teaching_assignments);
+    return list.filter((a) => {
+      if (filter.profile_id && a.profile_id && a.profile_id !== filter.profile_id) return false;
+      if (filter.academic_year_id && a.academic_year_id !== filter.academic_year_id) return false;
+      if (filter.semester_id && a.semester_id !== filter.semester_id) return false;
+      if (filter.class_id && a.class_id !== filter.class_id) return false;
+      if (filter.subject_id && a.subject_id !== filter.subject_id) return false;
+      return true;
+    });
+  }
+
+  async function upsertAssignment(data = {}) {
+    await ensureReady();
+    const semId = String(data.semester_id || "");
+    const classId = String(data.class_id || "");
+    const subjectId = String(data.subject_id || "");
+    if (!classId || !subjectId) return null;
+
+    const id = buildAssignmentId(semId, classId, subjectId);
+    const existing = await idbGet(STORES.teaching_assignments, id);
+    const record = {
+      ...existing,
+      id,
+      academic_year_id: String(data.academic_year_id || existing?.academic_year_id || ""),
+      semester_id: semId || existing?.semester_id || "",
+      profile_id: String(data.profile_id || existing?.profile_id || ""),
+      class_id: classId,
+      subject_id: subjectId,
+      jp_per_week: Number(data.jp_per_week ?? existing?.jp_per_week) || 4,
+      is_sample: Boolean(data.is_sample ?? existing?.is_sample),
+      updated_at: nowISO()
+    };
+    await idbPut(STORES.teaching_assignments, record);
+    emitDataUpdated("teaching_assignments", id, existing ? "update" : "create");
     return record;
   }
 
@@ -699,6 +1264,7 @@
       ...existing,
       id,
       academic_year_id: String(cls.academic_year_id || existing?.academic_year_id || ""),
+      school_id: String(cls.school_id || existing?.school_id || ""),
       name: cleanText(cls.name),
       fase: cleanText(cls.fase),
       grade_level: cleanText(cls.grade_level),
@@ -714,9 +1280,43 @@
     return record;
   }
 
+  async function saveClassWithSubjects(classData = {}, subjectIds = [], yearId = "", semesterId = "", profileId = "") {
+    await ensureReady();
+    const savedClass = await saveClass({
+      ...classData,
+      academic_year_id: yearId || classData.academic_year_id || ""
+    });
+
+    const uniqueSubjIds = [...new Set((subjectIds || []).filter(Boolean))];
+    const assignments = [];
+    for (const sId of uniqueSubjIds) {
+      const ta = await upsertAssignment({
+        academic_year_id: yearId || savedClass.academic_year_id,
+        semester_id: semesterId,
+        profile_id: profileId,
+        class_id: savedClass.id,
+        subject_id: sId
+      });
+      if (ta) assignments.push(ta);
+    }
+
+    if (profileId) {
+      const prof = await idbGet(STORES.teacher_profiles, profileId);
+      if (prof && prof.teaching_mode === "guru_kelas") {
+        await saveProfile({ ...prof, homeroom_class_id: savedClass.id });
+      }
+    }
+
+    return { class: savedClass, assignments };
+  }
+
   async function deleteClass(id) {
     await ensureReady();
     await idbDelete(STORES.classes, id);
+    const assignments = await getAssignments({ class_id: id });
+    for (const a of assignments) {
+      await idbDelete(STORES.teaching_assignments, a.id);
+    }
     emitDataUpdated("classes", id, "delete");
     await markDependentDocumentsStale("class", id, "Kelas dihapus.");
     return true;
@@ -732,12 +1332,35 @@
     return list.sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "id"));
   }
 
-  async function getSubjectsByClass(classId) {
+  async function getSubjectsByClass(classId, opts = {}) {
     await ensureReady();
     if (!classId) return [];
-    const list = await idbGetAll(STORES.subjects);
-    return list
-      .filter((s) => s.class_id === classId)
+    const assignments = await getAssignments({
+      class_id: classId,
+      semester_id: opts.semester_id || undefined,
+      profile_id: opts.profile_id || undefined
+    });
+    const subjectIds = new Set(assignments.map((a) => a.subject_id));
+    if (subjectIds.size === 0) return [];
+    const allSubjects = await idbGetAll(STORES.subjects);
+    return allSubjects
+      .filter((s) => subjectIds.has(s.id))
+      .sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "id"));
+  }
+
+  async function getClassesBySubject(subjectId, opts = {}) {
+    await ensureReady();
+    if (!subjectId) return [];
+    const assignments = await getAssignments({
+      subject_id: subjectId,
+      semester_id: opts.semester_id || undefined,
+      profile_id: opts.profile_id || undefined
+    });
+    const classIds = new Set(assignments.map((a) => a.class_id));
+    if (classIds.size === 0) return [];
+    const allClasses = await idbGetAll(STORES.classes);
+    return allClasses
+      .filter((c) => classIds.has(c.id))
       .sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "id"));
   }
 
@@ -748,15 +1371,29 @@
     const record = {
       ...existing,
       id,
-      class_id: String(subj.class_id || existing?.class_id || ""),
-      code: cleanText(subj.code),
-      name: cleanText(subj.name),
-      jp_per_week: Number(subj.jp_per_week) || 0,
+      class_id: String(subj.class_id ?? existing?.class_id ?? ""),
+      code: cleanText(subj.code ?? existing?.code),
+      name: cleanText(subj.name ?? existing?.name),
+      jp_per_week: Number(subj.jp_per_week ?? existing?.jp_per_week) || 4,
       is_sample: Boolean(subj.is_sample ?? existing?.is_sample),
       created_at: existing?.created_at || nowISO(),
       updated_at: nowISO()
     };
     await idbPut(STORES.subjects, record);
+
+    if (record.class_id) {
+      const ctx = await getActiveContext();
+      await upsertAssignment({
+        academic_year_id: ctx.academic_year_id || "",
+        semester_id: ctx.semester_id || "",
+        profile_id: ctx.active_profile_id || "",
+        class_id: record.class_id,
+        subject_id: record.id,
+        jp_per_week: record.jp_per_week,
+        is_sample: record.is_sample
+      });
+    }
+
     emitDataUpdated("subjects", id, existing ? "update" : "create");
     if (existing) {
       await markDependentDocumentsStale("subject", id, "Data mata pelajaran diperbarui.");
@@ -764,16 +1401,39 @@
     return record;
   }
 
+  async function saveSubjectWithClasses(subjectData = {}, classIds = [], yearId = "", semesterId = "", profileId = "") {
+    await ensureReady();
+    const savedSubj = await saveSubject({ ...subjectData, class_id: "" });
+    const uniqueClassIds = [...new Set((classIds || []).filter(Boolean))];
+    const assignments = [];
+    for (const cId of uniqueClassIds) {
+      const ta = await upsertAssignment({
+        academic_year_id: yearId,
+        semester_id: semesterId,
+        profile_id: profileId,
+        class_id: cId,
+        subject_id: savedSubj.id,
+        jp_per_week: savedSubj.jp_per_week
+      });
+      if (ta) assignments.push(ta);
+    }
+    return { subject: savedSubj, assignments };
+  }
+
   async function deleteSubject(id) {
     await ensureReady();
     await idbDelete(STORES.subjects, id);
+    const assignments = await getAssignments({ subject_id: id });
+    for (const a of assignments) {
+      await idbDelete(STORES.teaching_assignments, a.id);
+    }
     emitDataUpdated("subjects", id, "delete");
     await markDependentDocumentsStale("subject", id, "Mata pelajaran dihapus.");
     return true;
   }
 
   /* ------------------------------------------------------------------ */
-  /* MURID (100% LOKAL — TANPA DATA ABSENSI)                             */
+  /* MURID (100% LOKAL — HANYA TERIKAT KE class_id)                      */
   /* ------------------------------------------------------------------ */
 
   function sanitizeStudentRecord(raw, existing = null) {
@@ -821,22 +1481,28 @@
     await ensureReady();
     if (!classId || !Array.isArray(rows) || rows.length === 0) return [];
     const existing = await getStudentsByClass(classId);
+    const existingNames = new Set(existing.map((s) => normalizeStudentName(s.name)));
     let nextNo = existing.reduce((max, s) => Math.max(max, Number(s.absen_no) || 0), 0) + 1;
 
-    const toSave = rows
-      .filter((r) => r && cleanText(r.name) !== "")
-      .map((r) => {
-        const rec = sanitizeStudentRecord({
+    const toSave = [];
+    for (const r of rows) {
+      if (!r) continue;
+      const cleanedName = cleanText(r.name);
+      const normName = normalizeStudentName(cleanedName);
+      if (!cleanedName || existingNames.has(normName)) continue;
+      existingNames.add(normName);
+      toSave.push(
+        sanitizeStudentRecord({
           id: r.id || generateId("stu"),
           class_id: classId,
           absen_no: Number(r.absen_no) || nextNo++,
-          name: r.name,
+          name: cleanedName,
           gender: r.gender,
           is_active: r.is_active !== false,
           is_sample: Boolean(r.is_sample)
-        });
-        return rec;
-      });
+        })
+      );
+    }
 
     if (toSave.length > 0) {
       await idbPutMany(STORES.students, toSave);
@@ -1124,7 +1790,6 @@
 
     await idbPut(STORES.documents, record);
 
-    // Simpan snapshot kerja bila diminta
     if (snapshotMeta && typeof snapshotMeta === "object") {
       await idbPut(STORES.document_snapshots, {
         id: generateId("snap"),
@@ -1137,7 +1802,6 @@
       });
       await pruneSnapshots(id);
     } else if (LOCKED_DOC_STATUSES.has(nextStatus) && prevStatus !== nextStatus) {
-      // Otomatis buat 1 snapshot permanen saat dokumen dikunci ke disetujui/diterbitkan
       await idbPut(STORES.document_snapshots, {
         id: generateId("snap"),
         doc_id: id,
@@ -1191,7 +1855,6 @@
     const affected = [];
     for (const doc of allDocs) {
       const status = normalizeDocStatus(doc.status);
-      // Kunci dokumen yang sudah disetujui / diterbitkan
       if (LOCKED_DOC_STATUSES.has(status)) continue;
       if (!STALE_ELIGIBLE_STATUSES.has(status)) continue;
 
@@ -1389,43 +2052,59 @@
   }
 
   /* ------------------------------------------------------------------ */
-  /* DATA CONTOH (1 KELAS, 3 MAPEL, 5 TP, 10 MURID)                      */
+  /* DATA CONTOH (1 TAHUN AJARAN KANONIK, 1 PROFIL GURU KELAS, 10 MURID) */
   /* ------------------------------------------------------------------ */
 
   async function loadSampleData() {
     await ensureReady();
-    const ayId = "ay_sample_2026_2027";
-    const semId = "sem_sample_2026_2027_1";
-    const classId = "cls_sample_5b";
-
-    await saveAcademicYear({ id: ayId, label: "2026/2027", is_active: true });
-    await saveSemester({
-      id: semId,
-      academic_year_id: ayId,
+    const yearLabel = normalizeYearLabel("2026/2027");
+    const year = await saveAcademicYear({ label: yearLabel, is_active: true });
+    const sem = await saveSemester({
+      academic_year_id: year.id,
       label: "Ganjil",
       semester_number: 1,
       is_active: true
     });
-    await saveClass({
-      id: classId,
-      academic_year_id: ayId,
-      name: "Kelas Contoh 5A",
-      fase: "Fase C",
-      grade_level: "5",
-      is_sample: true
+
+    const classId = "cls_sample_5a";
+    const sampleProfileId = "prof_sample_guru_kelas";
+
+    await saveProfile({
+      id: sampleProfileId,
+      name: "Guru Contoh",
+      teaching_mode: "guru_kelas",
+      homeroom_class_id: classId,
+      is_active: true
     });
 
-    const subjects = [
-      { id: "subj_sample_ipas", class_id: classId, code: "IPAS", name: "IPAS", jp_per_week: 5, is_sample: true },
-      { id: "subj_sample_mtk", class_id: classId, code: "MTK", name: "Matematika", jp_per_week: 5, is_sample: true },
-      { id: "subj_sample_bind", class_id: classId, code: "BIN", name: "Bahasa Indonesia", jp_per_week: 6, is_sample: true }
+    const subjectRecords = [
+      { id: "subj_sample_ipas", class_id: "", code: "IPAS", name: "IPAS", jp_per_week: 5, is_sample: true },
+      { id: "subj_sample_mtk", class_id: "", code: "MTK", name: "Matematika", jp_per_week: 5, is_sample: true },
+      { id: "subj_sample_bind", class_id: "", code: "BIN", name: "Bahasa Indonesia", jp_per_week: 6, is_sample: true }
     ];
-    for (const s of subjects) await saveSubject(s);
+    for (const s of subjectRecords) {
+      await saveSubject(s);
+    }
+
+    await saveClassWithSubjects(
+      {
+        id: classId,
+        academic_year_id: year.id,
+        name: "Kelas Contoh 5A",
+        fase: "Fase C",
+        grade_level: "5",
+        is_sample: true
+      },
+      subjectRecords.map((s) => s.id),
+      year.id,
+      sem.id,
+      sampleProfileId
+    );
 
     const cpIpas = await saveCP({
       id: "cp_sample_ipas_1",
       subject_id: "subj_sample_ipas",
-      semester_id: semId,
+      semester_id: sem.id,
       code: "CP-IPAS-C",
       element: "Pemahaman IPAS",
       description: "Peserta didik melakukan simulasi dengan menggunakan gambar/bagan/alat/media sederhana tentang sistem organ tubuh manusia.",
@@ -1433,11 +2112,11 @@
     });
 
     const tps = [
-      { id: "tp_sample_1", cp_id: cpIpas.id, subject_id: "subj_sample_ipas", semester_id: semId, code: "TP.IPAS.1", title: "Organ Pernapasan Manusia", description: "Mengidentifikasi organ pernapasan manusia dan fungsinya.", jp_allocation: 3, is_sample: true },
-      { id: "tp_sample_2", cp_id: cpIpas.id, subject_id: "subj_sample_ipas", semester_id: semId, code: "TP.IPAS.2", title: "Menjaga Kesehatan Paru-paru", description: "Menjelaskan gangguan pernapasan dan cara pencegahannya.", jp_allocation: 3, is_sample: true },
-      { id: "tp_sample_3", cp_id: "", subject_id: "subj_sample_mtk", semester_id: semId, code: "TP.MTK.1", title: "Pecahan Senilai", description: "Menentukan pecahan senilai menggunakan model visual.", jp_allocation: 4, is_sample: true },
-      { id: "tp_sample_4", cp_id: "", subject_id: "subj_sample_mtk", semester_id: semId, code: "TP.MTK.2", title: "Operasi Penjumlahan Pecahan", description: "Menyelesaikan penjumlahan pecahan berpenyebut berbeda.", jp_allocation: 4, is_sample: true },
-      { id: "tp_sample_5", cp_id: "", subject_id: "subj_sample_bind", semester_id: semId, code: "TP.BIN.1", title: "Ide Pokok Teks Eksplanasi", description: "Menemukan ide pokok dan informasi penting dari teks bacaan.", jp_allocation: 4, is_sample: true }
+      { id: "tp_sample_1", cp_id: cpIpas.id, subject_id: "subj_sample_ipas", semester_id: sem.id, code: "TP.IPAS.1", title: "Organ Pernapasan Manusia", description: "Mengidentifikasi organ pernapasan manusia dan fungsinya.", jp_allocation: 3, is_sample: true },
+      { id: "tp_sample_2", cp_id: cpIpas.id, subject_id: "subj_sample_ipas", semester_id: sem.id, code: "TP.IPAS.2", title: "Menjaga Kesehatan Paru-paru", description: "Menjelaskan gangguan pernapasan dan cara pencegahannya.", jp_allocation: 3, is_sample: true },
+      { id: "tp_sample_3", cp_id: "", subject_id: "subj_sample_mtk", semester_id: sem.id, code: "TP.MTK.1", title: "Pecahan Senilai", description: "Menentukan pecahan senilai menggunakan model visual.", jp_allocation: 4, is_sample: true },
+      { id: "tp_sample_4", cp_id: "", subject_id: "subj_sample_mtk", semester_id: sem.id, code: "TP.MTK.2", title: "Operasi Penjumlahan Pecahan", description: "Menyelesaikan penjumlahan pecahan berpenyebut berbeda.", jp_allocation: 4, is_sample: true },
+      { id: "tp_sample_5", cp_id: "", subject_id: "subj_sample_bind", semester_id: sem.id, code: "TP.BIN.1", title: "Ide Pokok Teks Eksplanasi", description: "Menemukan ide pokok dan informasi penting dari teks bacaan.", jp_allocation: 4, is_sample: true }
     ];
     for (const tp of tps) await saveTP(tp);
 
@@ -1465,9 +2144,11 @@
       }))
     );
 
+    await setActiveProfile(sampleProfileId);
     await setActiveContext({
-      academic_year_id: ayId,
-      semester_id: semId,
+      active_profile_id: sampleProfileId,
+      academic_year_id: year.id,
+      semester_id: sem.id,
       class_id: classId,
       subject_id: "subj_sample_ipas"
     });
@@ -1478,6 +2159,7 @@
   async function clearSampleData() {
     await ensureReady();
     const targetStores = [
+      STORES.teaching_assignments,
       STORES.classes,
       STORES.subjects,
       STORES.curriculum_cp_tp,
@@ -1491,6 +2173,9 @@
         }
       }
     }
+    const sampleProf = await idbGet(STORES.teacher_profiles, "prof_sample_guru_kelas");
+    if (sampleProf) await idbDelete(STORES.teacher_profiles, "prof_sample_guru_kelas");
+    await getValidActiveContext();
     emitDataUpdated("sample_data", null, "delete");
     return true;
   }
@@ -1525,8 +2210,10 @@
       await idbClear(storeName);
       await idbPutMany(storeName, rows);
     }
+    await idbDelete(STORES.settings, DEDUP_FLAG_KEY);
+    await deduplicateMasterData();
+    const ctx = await getValidActiveContext();
     emitDataUpdated("all", null, "update");
-    const ctx = await getActiveContext();
     emitContextChanged(ctx);
     return true;
   }
@@ -1539,9 +2226,17 @@
     DB_NAME,
     DB_VERSION,
     STORES,
+    normalizeYearLabel,
+    buildYearId,
+    buildSemesterId,
     init,
+    deduplicateMasterData,
     getActiveContext,
     setActiveContext,
+    getValidActiveContext,
+    getProfiles,
+    saveProfile,
+    setActiveProfile,
     getTeacherProfile,
     getSchool,
     saveProfileAndSchool,
@@ -1549,12 +2244,17 @@
     getSemesters,
     saveAcademicYear,
     saveSemester,
+    getAssignments,
+    upsertAssignment,
     getClasses,
     saveClass,
+    saveClassWithSubjects,
     deleteClass,
     getSubjects,
     getSubjectsByClass,
+    getClassesBySubject,
     saveSubject,
+    saveSubjectWithClasses,
     deleteSubject,
     getStudentsByClass,
     saveStudent,
