@@ -33,10 +33,10 @@
     { code: "SB", label: "Sangat Baik", min: 90, max: 100, badge: "bg-emerald-50 text-emerald-700 border-emerald-200" }
   ];
 
-  const MODE_TO_MODEL = {
-    cepat: "gemini-3.5-flash-lite",
-    seimbang: "gemini-3.8-flash",
-    mendalam: "gemini-4-hydrogen"
+  const MODE_TO_API_QUALITY = {
+    cepat: "fast",
+    seimbang: "balanced",
+    mendalam: "deep"
   };
 
   const state = {
@@ -134,13 +134,6 @@
     }
   }
 
-  async function confirmModal(opts) {
-    if (global.MejaGuruUI && typeof global.MejaGuruUI.confirmModal === "function") {
-      return global.MejaGuruUI.confirmModal(opts);
-    }
-    return false;
-  }
-
   function getViewRoot() {
     return document.getElementById("asm-view");
   }
@@ -150,7 +143,7 @@
   }
 
   function getTotalConfiguredItems() {
-    return Object.values(state.config.counts).reduce((s, n) => s + (Math.max(0, Number(n) || 0)), 0);
+    return Object.values(state.config.counts).reduce((s, n) => s + Math.max(0, Number(n) || 0), 0);
   }
 
   function getTodayIndonesian() {
@@ -183,6 +176,32 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  function deriveJenjangFromClass(cls) {
+    if (!cls) return "SD";
+    if (cls.jenjang) return String(cls.jenjang).trim();
+    const fase = String(cls.fase || "").toUpperCase();
+    if (fase.includes("FASE A") || fase.includes("FASE B") || fase.includes("FASE C")) return "SD";
+    if (fase.includes("FASE D")) return "SMP";
+    if (fase.includes("FASE E") || fase.includes("FASE F")) return "SMA";
+    const grade = parseInt(String(cls.grade_level || ""), 10);
+    if (!Number.isNaN(grade)) {
+      if (grade <= 6) return "SD";
+      if (grade <= 9) return "SMP";
+      return "SMA";
+    }
+    return "SD";
+  }
+
+  function normalizeTpForUI(tp) {
+    return {
+      ...tp,
+      id: tp.id,
+      kode_tp: tp.kode_tp || tp.code || "",
+      tujuan_pembelajaran: tp.tujuan_pembelajaran || tp.description || tp.title || "",
+      materi_pokok: tp.materi_pokok || tp.title || tp.description || ""
+    };
+  }
+
   /* ------------------------------------------------------------------ */
   /* 2. PEMUATAN & PENYIMPANAN VIA AppStore                              */
   /* ------------------------------------------------------------------ */
@@ -200,7 +219,7 @@
     state.schoolInfo = await global.AppStore.getSchool();
 
     const classes = await global.AppStore.getClasses();
-    state.classInfo = classes.find((c) => c.id === state.context.class_id) || null;
+    state.classInfo = classes.find((c) => c.id === state.context.class_id) || classes[0] || null;
 
     if (!state.classInfo) {
       state.subjects = [];
@@ -210,27 +229,132 @@
       return;
     }
 
+    state.context.class_id = state.classInfo.id;
     state.subjects = (await global.AppStore.getSubjectsByClass(state.classInfo.id)) || [];
-    if (!state.selectedSubjectId || !state.subjects.some((s) => s.id === state.selectedSubjectId)) {
-      state.selectedSubjectId = state.context.subject_id && state.subjects.some((s) => s.id === state.context.subject_id)
-        ? state.context.subject_id
-        : (state.subjects[0]?.id || "");
+
+    const domSubjectEl = document.getElementById("asm-wiz-subject");
+    const domSubjectVal = domSubjectEl ? String(domSubjectEl.value || "").trim() : "";
+
+    if (domSubjectVal && state.subjects.some((s) => s.id === domSubjectVal)) {
+      state.selectedSubjectId = domSubjectVal;
+    } else if (!state.selectedSubjectId || !state.subjects.some((s) => s.id === state.selectedSubjectId)) {
+      state.selectedSubjectId =
+        state.context.subject_id && state.subjects.some((s) => s.id === state.context.subject_id)
+          ? state.context.subject_id
+          : state.subjects[0]?.id || "";
     }
+
     state.subjectInfo = state.subjects.find((s) => s.id === state.selectedSubjectId) || null;
+    if (state.subjectInfo) {
+      state.context.subject_id = state.subjectInfo.id;
+    }
 
     state.students = (await global.AppStore.getStudentsByClass(state.classInfo.id)) || [];
 
     if (state.subjectInfo && typeof global.AppStore.getTPsBySubject === "function") {
-      state.tpList = (await global.AppStore.getTPsBySubject(state.subjectInfo.id, state.context.semester_id)) || [];
+      const rawTps = (await global.AppStore.getTPsBySubject(state.subjectInfo.id, state.context.semester_id)) || [];
+      state.tpList = rawTps.map(normalizeTpForUI);
     } else {
       state.tpList = [];
     }
 
     // Muat skor tersimpan jika ada docId
     if (state.docId && typeof global.AppStore.getAssessmentScores === "function") {
-      const saved = await global.AppStore.getAssessmentScores(state.classInfo.id, state.docId);
-      if (saved && typeof saved === "object") state.scoreMatrix = saved;
+      const saved = await global.AppStore.getAssessmentScores(state.docId);
+      if (Array.isArray(saved)) {
+        const matrix = {};
+        saved.forEach((rec) => {
+          if (rec && rec.student_id && rec.item_scores && typeof rec.item_scores === "object") {
+            matrix[rec.student_id] = { ...rec.item_scores };
+          }
+        });
+        if (Object.keys(matrix).length > 0) state.scoreMatrix = matrix;
+      }
     }
+  }
+
+  async function resolveDefinitiveContext() {
+    if (global.AppStore) {
+      const activeCtx = await global.AppStore.getActiveContext();
+      const classes = (await global.AppStore.getClasses()) || [];
+      const cls =
+        classes.find((c) => c.id === (state.context.class_id || activeCtx.class_id)) ||
+        classes[0] ||
+        state.classInfo ||
+        null;
+
+      let subjects = cls ? (await global.AppStore.getSubjectsByClass(cls.id)) || [] : [];
+      if (!subjects.length && state.subjects.length) subjects = state.subjects;
+
+      const domSubjectEl = document.getElementById("asm-wiz-subject");
+      const domSubjectId = domSubjectEl ? String(domSubjectEl.value || "").trim() : "";
+
+      const resolvedSubjId =
+        state.selectedSubjectId ||
+        domSubjectId ||
+        activeCtx.subject_id ||
+        state.context.subject_id ||
+        subjects[0]?.id ||
+        "";
+
+      const subj = subjects.find((s) => s.id === resolvedSubjId) || subjects[0] || state.subjectInfo || null;
+
+      if (cls) {
+        state.classInfo = cls;
+        state.context.class_id = cls.id;
+      }
+      if (subj) {
+        state.subjects = subjects;
+        state.selectedSubjectId = subj.id;
+        state.subjectInfo = subj;
+        state.context.subject_id = subj.id;
+      }
+      state.context.academic_year_id = activeCtx.academic_year_id || state.context.academic_year_id || "";
+      state.context.semester_id = activeCtx.semester_id || state.context.semester_id || "";
+
+      const fase = String(cls?.fase || "").trim();
+      const kelas = String(cls?.name || "").trim();
+      const faseKelas = [fase, kelas].filter(Boolean).join(" / ");
+      const mataPelajaran = String(subj?.name || "").trim();
+      const jenjang = deriveJenjangFromClass(cls);
+
+      const missing = [];
+      if (!fase) missing.push("Fase");
+      if (!kelas) missing.push("Kelas");
+      if (!mataPelajaran) missing.push("Mata Pelajaran");
+
+      return {
+        ok: missing.length === 0,
+        missing,
+        contextPayload: {
+          jenjang,
+          fase_kelas: faseKelas,
+          mata_pelajaran: mataPelajaran,
+          judul_asesmen: String(state.config.title || "Asesmen Sumatif").trim(),
+          jenis_asesmen: String(state.config.jenis || "Sumatif").trim()
+        }
+      };
+    }
+
+    const fase = String(state.classInfo?.fase || "").trim();
+    const kelas = String(state.classInfo?.name || "").trim();
+    const mataPelajaran = String(state.subjectInfo?.name || "").trim();
+    const missing = [];
+    if (!fase) missing.push("Fase");
+    if (!kelas) missing.push("Kelas");
+    if (!mataPelajaran) missing.push("Mata Pelajaran");
+
+    return {
+      ok: missing.length === 0,
+      missing,
+      contextPayload: {
+        jenjang: deriveJenjangFromClass(state.classInfo),
+        fase_kelas: [fase, kelas].filter(Boolean).join(" / "),
+        mata_pelajaran: mataPelajaran,
+        judul_asesmen: String(state.config.title || "Asesmen Sumatif").trim(),
+        jenis_asesmen: String(state.config.jenis || "Sumatif").trim()
+      }
+    };
   }
 
   function pushSnapshot() {
@@ -265,7 +389,18 @@
       await global.AppStore.saveDocument(record);
     }
     if (typeof global.AppStore.saveAssessmentScores === "function") {
-      await global.AppStore.saveAssessmentScores(state.classInfo.id, state.docId, state.scoreMatrix);
+      const analytics = computeAnalytics();
+      const scoreRows = state.students.map((stu) => {
+        const row = analytics.studentRows.find((r) => r.id === stu.id);
+        return {
+          student_id: stu.id,
+          raw_score: row ? row.rawTotal : 0,
+          max_score: analytics.totalMaxScore || 100,
+          final_score: row ? row.finalScore : 0,
+          item_scores: state.scoreMatrix[stu.id] || {}
+        };
+      });
+      await global.AppStore.saveAssessmentScores(state.docId, scoreRows);
     }
     if (global.MejaGuruUI?.setSaveStatus) {
       global.MejaGuruUI.setSaveStatus("saved", "Asesmen tersimpan aman di perangkat");
@@ -297,7 +432,7 @@
 
   function computeAnalytics() {
     const items = state.docData.soal || [];
-    const totalMaxScore = items.reduce((s, it) => s + (Math.max(1, Number(it.bobot) || 1)), 0);
+    const totalMaxScore = items.reduce((s, it) => s + Math.max(1, Number(it.bobot) || 1), 0);
     const levelCounts = { PB: 0, C: 0, B: 0, SB: 0 };
 
     const studentRows = state.students.map((stu) => {
@@ -364,8 +499,16 @@
   /* ------------------------------------------------------------------ */
   async function runStagedGeneration(retryStage = null) {
     if (state.isGenerating) return;
-    if (!state.subjectInfo || state.selectedTpIds.length === 0) {
-      toast("Pilih mata pelajaran dan minimal 1 TP terlebih dahulu.", "warning");
+
+    const resolved = await resolveDefinitiveContext();
+    if (!resolved.ok) {
+      console.warn("[Asesmen] Validasi konteks gagal:", resolved.contextPayload, "Field kosong:", resolved.missing);
+      toast(`Mohon lengkapi terlebih dahulu: ${resolved.missing.join(", ")}.`, "warning");
+      return;
+    }
+
+    if (state.selectedTpIds.length === 0) {
+      toast("Pilih minimal satu Tujuan Pembelajaran (TP) pada Langkah 2 terlebih dahulu.", "warning");
       return;
     }
 
@@ -374,7 +517,7 @@
     state.docId = lockedDocId;
 
     const selectedTps = state.tpList.filter((t) => state.selectedTpIds.includes(t.id));
-    let safeTitle = state.config.title;
+    let safeTitle = resolved.contextPayload.judul_asesmen;
     if (global.MejaGuruUI?.piiCheckAndScrub) {
       const pii = await global.MejaGuruUI.piiCheckAndScrub(safeTitle, state.classInfo?.id);
       if (!pii.proceed) return;
@@ -392,15 +535,24 @@
     renderShell();
 
     const basePayload = {
-      judul: safeTitle,
-      jenis_asesmen: state.config.jenis,
-      mata_pelajaran: state.subjectInfo.name,
-      fase_kelas: `${state.classInfo?.fase || ""} / ${state.classInfo?.name || ""}`,
-      kktp: state.config.kktp,
-      tp_terpilih: selectedTps.map((t) => ({ id: t.id, kode_tp: t.kode_tp, tujuan: t.tujuan_pembelajaran, materi: t.materi_pokok })),
-      komposisi: state.config.counts,
-      bobot: state.config.weights,
-      ai_model: MODE_TO_MODEL[state.config.ai_mode] || MODE_TO_MODEL.seimbang
+      quality_mode: MODE_TO_API_QUALITY[state.config.ai_mode] || "balanced",
+      context: {
+        ...resolved.contextPayload,
+        judul_asesmen: safeTitle
+      },
+      tujuan_pembelajaran: selectedTps.map((t) => ({
+        tp_id: t.id,
+        kode_tp: t.kode_tp || t.code || "",
+        deskripsi_tp: t.tujuan_pembelajaran || t.description || t.title || "",
+        materi_pokok: t.materi_pokok || t.title || ""
+      })),
+      komposisi_soal: {
+        PG: { jumlah: Math.max(0, Number(state.config.counts.PG) || 0), bobot: Math.max(0, Number(state.config.weights.PG) || 1) },
+        PGK_MCMA: { jumlah: Math.max(0, Number(state.config.counts.PGK_MCMA) || 0), bobot: Math.max(0, Number(state.config.weights.PGK_MCMA) || 2) },
+        PGK_BS: { jumlah: Math.max(0, Number(state.config.counts.PGK_BS) || 0), bobot: Math.max(0, Number(state.config.weights.PGK_BS) || 2) },
+        Isian: { jumlah: Math.max(0, Number(state.config.counts.ISIAN) || 0), bobot: Math.max(0, Number(state.config.weights.ISIAN) || 2) },
+        Essay: { jumlah: Math.max(0, Number(state.config.counts.ESSAY) || 0), bobot: Math.max(0, Number(state.config.weights.ESSAY) || 4) }
+      }
     };
 
     const callStage = async (stage, extra = {}) => {
@@ -415,7 +567,7 @@
         55000
       );
       if (!res.ok || !res.data?.success) {
-        throw new Error(res.error || `Gagal pada tahap ${stage}.`);
+        throw new Error(res.data?.error?.message_ramah_guru || res.error || `Gagal pada tahap ${stage}.`);
       }
       return res.data.data || {};
     };
@@ -438,17 +590,22 @@
         if (needBatch) {
           const batches = Math.ceil(totalItems / 10);
           for (let b = 0; b < batches; b += 1) {
+            const start = b * 10 + 1;
+            const end = Math.min(totalItems, (b + 1) * 10);
             state.progressText = `Tahap 2/3: Menyusun Soal & Kunci (batch ${b + 1}/${batches})...`;
             state.progressPct = 40 + Math.round(((b + 1) / batches) * 30);
             renderWizardStep3();
-            const dBatch = await callStage("soal_kunci", { batch_index: b, batch_size: 10, kisi_kisi: kisiRef.slice(b * 10, (b + 1) * 10) });
+            const dBatch = await callStage("soal_kunci", {
+              kisi_kisi_ref: kisiRef,
+              batch_range: { start, end }
+            });
             if (Array.isArray(dBatch.soal)) state.stagedDraft.soal_kunci.push(...dBatch.soal);
           }
         } else {
           state.progressText = "Tahap 2/3: Menyusun Naskah Soal & Kunci...";
           state.progressPct = 60;
           renderWizardStep3();
-          const d2 = await callStage("soal_kunci", { kisi_kisi: kisiRef });
+          const d2 = await callStage("soal_kunci", { kisi_kisi_ref: kisiRef });
           state.stagedDraft.soal_kunci = Array.isArray(d2.soal) ? d2.soal : [];
         }
       }
@@ -460,8 +617,29 @@
           state.progressPct = 85;
           renderWizardStep3();
           const d3 = await callStage("lkpd_kktp");
-          state.stagedDraft.lkpd = String(d3.lkpd || "");
-          state.stagedDraft.kktp_rubric = d3.kktp_rubric || null;
+          if (d3.lkpd && typeof d3.lkpd === "object") {
+            const lines = [];
+            if (d3.lkpd.judul) lines.push(d3.lkpd.judul);
+            if (d3.lkpd.tujuan) lines.push(`Tujuan: ${d3.lkpd.tujuan}`);
+            if (Array.isArray(d3.lkpd.alat_bahan) && d3.lkpd.alat_bahan.length) lines.push(`Alat & Bahan:\n- ${d3.lkpd.alat_bahan.join("\n- ")}`);
+            if (Array.isArray(d3.lkpd.petunjuk) && d3.lkpd.petunjuk.length) lines.push(`Petunjuk:\n- ${d3.lkpd.petunjuk.join("\n- ")}`);
+            if (Array.isArray(d3.lkpd.langkah_kerja) && d3.lkpd.langkah_kerja.length) lines.push(`Langkah Kerja:\n${d3.lkpd.langkah_kerja.map((l, i) => `${i + 1}. ${l}`).join("\n")}`);
+            if (Array.isArray(d3.lkpd.pertanyaan_diskusi) && d3.lkpd.pertanyaan_diskusi.length) lines.push(`Pertanyaan Diskusi:\n${d3.lkpd.pertanyaan_diskusi.map((q, i) => `${i + 1}. ${q}`).join("\n")}`);
+            state.stagedDraft.lkpd = lines.join("\n\n");
+          } else {
+            state.stagedDraft.lkpd = String(d3.lkpd || "");
+          }
+          if (Array.isArray(d3.rubrik_kktp) && d3.rubrik_kktp.length > 0) {
+            const r = d3.rubrik_kktp[0];
+            state.stagedDraft.kktp_rubric = {
+              PB: r.perlu_bimbingan || "",
+              C: r.cukup || "",
+              B: r.baik || "",
+              SB: r.sangat_baik || ""
+            };
+          } else {
+            state.stagedDraft.kktp_rubric = d3.kktp_rubric || null;
+          }
         }
       }
 
@@ -490,26 +668,30 @@
     pushSnapshot();
     state.docData.kisi_kisi = (state.stagedDraft.kisi_kisi || []).map((k, idx) => ({
       id: k.id || genId("kisi"),
-      no: k.no || idx + 1,
+      no: k.nomor_soal || k.no || idx + 1,
       tp_id: k.tp_id || state.selectedTpIds[0] || "",
-      tp_kode: k.tp_kode || "",
-      indikator: k.indikator || "",
-      level: k.level || "L2",
-      tipe: k.tipe || "PG",
-      bobot: Number(k.bobot) || 1
+      tp_kode: k.kode_tp || k.tp_kode || "",
+      indikator: k.indikator_soal || k.indikator || "",
+      level: k.level_kognitif || k.level || "L2",
+      tipe: k.bentuk_soal || k.tipe || "PG",
+      bobot: Number(k.bobot_skor || k.bobot) || 1
     }));
     state.docData.soal = (state.stagedDraft.soal_kunci || []).map((s, idx) => ({
       id: s.id || genId("q"),
-      no: s.no || idx + 1,
-      tipe: s.tipe || "PG",
+      no: s.nomor_soal || s.no || idx + 1,
+      tipe: s.bentuk_soal || s.tipe || "PG",
       tp_kode: s.tp_kode || "",
       indikator: s.indikator || "",
-      stimulus: s.stimulus || "",
+      stimulus: s.stimulus_opsional || s.stimulus || "",
       pertanyaan: s.pertanyaan || "",
-      opsi: Array.isArray(s.opsi) ? s.opsi : ["", "", "", ""],
-      kunci: s.kunci || "",
-      pedoman: s.pedoman || "",
-      bobot: Math.max(1, Number(s.bobot) || state.config.weights[s.tipe] || 1)
+      opsi: Array.isArray(s.opsi_pilihan)
+        ? s.opsi_pilihan.map((o) => (typeof o === "object" ? o.teks || "" : String(o)))
+        : Array.isArray(s.opsi)
+        ? s.opsi
+        : ["", "", "", ""],
+      kunci: s.kunci_jawaban || s.kunci || "",
+      pedoman: s.pedoman_penskoran || s.pedoman || "",
+      bobot: Math.max(1, Number(s.bobot_skor || s.bobot) || state.config.weights[String(s.bentuk_soal || s.tipe || "PG").toUpperCase()] || 1)
     }));
     if (state.stagedDraft.lkpd) state.docData.lkpd = state.stagedDraft.lkpd;
     if (state.stagedDraft.kktp_rubric) state.docData.kktp_rubric = { ...state.docData.kktp_rubric, ...state.stagedDraft.kktp_rubric };
@@ -604,7 +786,6 @@
       })
     ];
 
-    // Bagian Naskah Soal
     children.push(new Paragraph({ text: "A. NASKAH SOAL", heading: HeadingLevel.HEADING_2, keepNext: true, spacing: { before: 160, after: 100 } }));
     (state.docData.soal || []).forEach((s, i) => {
       children.push(
@@ -624,7 +805,6 @@
       }
     });
 
-    // Halaman Baru: Kunci Jawaban & Pedoman Penskoran
     children.push(new Paragraph({ children: [new PageBreak()] }));
     children.push(new Paragraph({ text: "B. KUNCI JAWABAN & PEDOMAN PENSKORAN", heading: HeadingLevel.HEADING_2, keepNext: true, spacing: { after: 100 } }));
 
@@ -647,7 +827,6 @@
     ];
     children.push(new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows: keyRows }));
 
-    // Tanda Tangan
     children.push(new Paragraph({ text: "", spacing: { before: 300 } }));
     children.push(new Paragraph({ text: `${state.schoolInfo?.city ? `${state.schoolInfo.city}, ` : ""}${getTodayIndonesian()}`, alignment: AlignmentType.RIGHT, keepNext: true }));
     children.push(new Paragraph({ text: "Guru Kelas,", alignment: AlignmentType.RIGHT, keepNext: true, spacing: { after: 600 } }));
@@ -787,7 +966,7 @@
           return `
             <label class="flex items-start gap-2 p-2.5 rounded-xl border cursor-pointer ${checked ? "border-indigo-400 bg-indigo-50" : "border-slate-200 bg-slate-50"}">
               <input type="checkbox" data-asm-tp-check="${escapeHtml(tp.id)}" ${checked ? "checked" : ""} class="mt-0.5" />
-              <div class="text-xs"><span class="font-bold text-indigo-800">${escapeHtml(tp.kode_tp)}</span> — ${escapeHtml(tp.tujuan_pembelajaran || tp.materi_pokok)}</div>
+              <div class="text-xs"><span class="font-bold text-indigo-800">${escapeHtml(tp.kode_tp || tp.code)}</span> — ${escapeHtml(tp.tujuan_pembelajaran || tp.description || tp.materi_pokok || tp.title)}</div>
             </label>`;
         }).join("")
       : `<div class="text-xs text-slate-400 italic">Belum ada TP tersimpan. Klik "+ Tambah TP Baru" di bawah.</div>`;
@@ -1044,6 +1223,20 @@
         state.mode = actBtn.dataset.asmMode || "wizard";
         renderShell();
       } else if (act === "wiz-next") {
+        if (state.wizardStep === 1) {
+          const domSubj = document.getElementById("asm-wiz-subject");
+          if (domSubj && domSubj.value) {
+            state.selectedSubjectId = domSubj.value;
+            state.context.subject_id = domSubj.value;
+            await loadAllData();
+          }
+          const resolved = await resolveDefinitiveContext();
+          if (!resolved.ok) {
+            console.warn("[Asesmen] Validasi Langkah 1 gagal:", resolved.contextPayload, "Field kosong:", resolved.missing);
+            toast(`Mohon lengkapi terlebih dahulu: ${resolved.missing.join(", ")}.`, "warning");
+            return;
+          }
+        }
         state.wizardStep = Math.min(3, state.wizardStep + 1);
         renderShell();
       } else if (act === "wiz-prev") {
@@ -1054,12 +1247,12 @@
           id: genId("tp"),
           subject_id: state.selectedSubjectId,
           semester_id: state.context.semester_id,
-          kode_tp: `TP ${state.tpList.length + 1}`,
-          tujuan_pembelajaran: "Tujuan pembelajaran baru",
-          materi_pokok: "Materi pokok"
+          code: `TP ${state.tpList.length + 1}`,
+          title: "Materi pokok",
+          description: "Tujuan pembelajaran baru"
         };
         if (typeof global.AppStore.saveTP === "function") await global.AppStore.saveTP(newTp);
-        state.tpList.push(newTp);
+        state.tpList.push(normalizeTpForUI(newTp));
         state.selectedTpIds.push(newTp.id);
         renderWizardStep2();
         toast("TP baru ditambahkan & disinkronkan.", "success");
@@ -1107,6 +1300,8 @@
     root.addEventListener("change", async (e) => {
       if (e.target.id === "asm-wiz-subject") {
         state.selectedSubjectId = e.target.value;
+        state.context.subject_id = e.target.value;
+        state.selectedTpIds = [];
         await loadAllData();
         renderShell();
       } else if (e.target.dataset?.asmTpCheck) {
