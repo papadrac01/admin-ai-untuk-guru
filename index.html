@@ -136,7 +136,7 @@
   <!-- =================================================================== -->
   <div class="flex-1 flex flex-col min-w-0 min-h-screen">
 
-    <!-- Top Context Bar Tunggal -->
+    <!-- Top Context Bar Tunggal dengan Cascading Ketat -->
     <header class="no-print sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-3 sm:px-6 py-2.5">
       <div class="flex items-center justify-between gap-2 flex-wrap">
         <div class="flex items-center gap-2 min-w-0 flex-1">
@@ -148,12 +148,18 @@
             <select id="ctxSemesterSelect" aria-label="Semester Aktif" class="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
             <select id="ctxClassSelect" aria-label="Kelas Aktif" class="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
             <select id="ctxSubjectSelect" aria-label="Mata Pelajaran Aktif" class="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+            <span id="ctxModeBadge" class="hidden sm:inline-flex items-center px-2 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-[10px] font-bold text-indigo-700 shrink-0">Guru Kelas</span>
           </div>
         </div>
         <div id="globalSaveIndicator" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-semibold text-emerald-700 shrink-0">
           <span id="globalSaveDot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
           <span id="globalSaveText">Tersimpan aman di perangkat ini</span>
         </div>
+      </div>
+      <!-- Peringatan ramah guru bila relasi kelas-mapel belum lengkap -->
+      <div id="ctxEmptyAlert" class="hidden mt-2 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 flex items-center justify-between gap-2 text-xs text-amber-800">
+        <span id="ctxEmptyAlertText">Pasangan kelas dan mata pelajaran belum diatur untuk mode mengajar ini.</span>
+        <button type="button" data-nav="master-view" class="shrink-0 px-2.5 py-1 rounded-lg bg-amber-600 text-white font-bold hover:bg-amber-700">Atur di Profil &amp; Kelas</button>
       </div>
     </header>
 
@@ -220,13 +226,35 @@
         </div>
       </section>
 
-      <!-- 2. PROFIL & KELAS -->
+      <!-- 2. PROFIL & KELAS (2 MODE: guru_kelas & guru_mapel) -->
       <section id="master-view" class="app-view hidden space-y-6">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h1 class="text-lg sm:text-xl font-extrabold text-slate-900">Profil &amp; Kelas</h1>
-            <p class="text-xs text-slate-500">Satu tempat untuk identitas guru, sekolah, tahun ajaran, kelas, mapel, dan daftar murid lokal.</p>
+            <p class="text-xs text-slate-500">Pilih mode mengajar Anda. Tahun ajaran bersifat global (tidak terduplikasi) dan daftar murid disimpan sekali per kelas.</p>
           </div>
+          <div class="flex items-center gap-2">
+            <label for="mpProfileSwitcher" class="text-xs font-bold text-slate-600 shrink-0">Profil Aktif:</label>
+            <select id="mpProfileSwitcher" class="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800"></select>
+          </div>
+        </div>
+
+        <!-- Pilihan Tegas 2 Mode Profil -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <button type="button" data-teaching-mode="guru_kelas" id="btnModeGuruKelas" class="text-left rounded-2xl border-2 border-indigo-600 bg-indigo-50/70 p-4 transition space-y-1">
+            <div class="flex items-center justify-between">
+              <span class="text-sm font-extrabold text-indigo-900">Profil Guru Kelas</span>
+              <span id="badgeModeGuruKelas" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-600 text-white">Aktif</span>
+            </div>
+            <p class="text-xs text-indigo-800/80">1 kelas binaan, banyak mata pelajaran. Input nama murid cukup 1 kali dan otomatis dipakai semua mata pelajaran.</p>
+          </button>
+          <button type="button" data-teaching-mode="guru_mapel" id="btnModeGuruMapel" class="text-left rounded-2xl border-2 border-slate-200 bg-white p-4 hover:border-emerald-300 transition space-y-1">
+            <div class="flex items-center justify-between">
+              <span class="text-sm font-extrabold text-slate-900">Profil Guru Mata Pelajaran</span>
+              <span id="badgeModeGuruMapel" class="hidden text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-600 text-white">Aktif</span>
+            </div>
+            <p class="text-xs text-slate-600">1 atau lebih mata pelajaran, lintas banyak kelas. Setiap kelas punya daftar muridnya sendiri yang otomatis berganti saat pindah kelas.</p>
+          </button>
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -262,10 +290,13 @@
             <button type="submit" class="touch-target px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs sm:text-sm font-bold hover:bg-indigo-700 transition">Simpan Profil &amp; Sekolah</button>
           </form>
 
-          <!-- Kelas & Mata Pelajaran -->
+          <!-- Kelas & Mata Pelajaran (Terhubung via teaching_assignments) -->
           <div class="space-y-5">
             <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
-              <h2 class="text-sm font-extrabold text-slate-900">Daftar Kelas</h2>
+              <div class="flex items-center justify-between">
+                <h2 class="text-sm font-extrabold text-slate-900">Daftar Kelas / Rombel</h2>
+                <span class="text-[10px] font-semibold text-slate-500">Tahun Ajaran Aktif</span>
+              </div>
               <form id="masterClassForm" class="flex flex-wrap gap-2">
                 <input id="mcClassName" type="text" placeholder="Nama kelas (mis. Kelas VB)" class="flex-1 min-w-[140px] rounded-xl border border-slate-300 px-3 py-2 text-xs" required />
                 <select id="mcClassFase" class="rounded-xl border border-slate-300 px-3 py-2 text-xs">
@@ -282,7 +313,10 @@
             </div>
 
             <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
-              <h2 class="text-sm font-extrabold text-slate-900">Mata Pelajaran yang Diampu</h2>
+              <div class="flex items-center justify-between">
+                <h2 class="text-sm font-extrabold text-slate-900">Mata Pelajaran &amp; Relasi Kelas</h2>
+                <span id="masterSubjHint" class="text-[10px] font-semibold text-indigo-600">Terhubung ke kelas aktif</span>
+              </div>
               <form id="masterSubjectForm" class="flex flex-wrap gap-2">
                 <input id="msSubjectName" type="text" placeholder="Nama mapel (mis. IPAS)" class="flex-1 min-w-[140px] rounded-xl border border-slate-300 px-3 py-2 text-xs" required />
                 <input id="msSubjectJp" type="number" min="1" max="20" value="4" placeholder="JP" class="w-16 rounded-xl border border-slate-300 px-2.5 py-2 text-xs" />
@@ -293,17 +327,17 @@
           </div>
         </div>
 
-        <!-- Murid Lokal -->
+        <!-- Murid Lokal — SELALU DI LEVEL KELAS / ROMBEL -->
         <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-              <h2 class="text-sm font-extrabold text-slate-900">Daftar Murid (100% di Perangkat Ini)</h2>
-              <p class="text-xs text-slate-500">Tempel daftar nama dari Excel atau WhatsApp (satu nama per baris).</p>
+              <h2 class="text-sm font-extrabold text-slate-900">Daftar Murid Rombel <span id="masterStudentClassLabel" class="text-indigo-700"></span></h2>
+              <p class="text-xs text-slate-500">Daftar murid hanya diinput 1 kali per kelas dan otomatis dipakai oleh seluruh mata pelajaran yang terhubung ke kelas tersebut.</p>
             </div>
-            <span id="masterStudentCount" class="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">0 murid</span>
+            <span id="masterStudentCount" class="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 shrink-0">0 murid</span>
           </div>
           <div class="flex flex-col sm:flex-row gap-2">
-            <textarea id="masterStudentPaste" rows="2" placeholder="Contoh:&#10;Adi Pratama&#10;Aisyah Rahma" class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs"></textarea>
+            <textarea id="masterStudentPaste" rows="2" placeholder="Tempel daftar nama dari Excel atau WhatsApp (satu nama per baris):&#10;Adi Pratama&#10;Aisyah Rahma" class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs"></textarea>
             <button type="button" data-ui-action="import-students" class="touch-target px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 shrink-0">Impor Nama Murid</button>
           </div>
           <div id="masterStudentList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs max-h-64 overflow-y-auto"></div>
@@ -323,14 +357,12 @@
           </div>
         </div>
 
-        <!-- Panel Kurikulum (mount point untuk curriculum.js) -->
         <div id="cur-panel" class="space-y-4">
           <div id="curriculumMount" class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm text-xs text-slate-500">
             Menyiapkan halaman perencanaan kurikulum...
           </div>
         </div>
 
-        <!-- Panel Modul Ajar -->
         <div id="mod-panel" class="hidden space-y-5">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-2 flex-1 min-w-[200px]">
@@ -345,10 +377,8 @@
             <button type="button" data-mod-action="new-wizard" class="touch-target px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs sm:text-sm font-bold hover:bg-indigo-700 shadow-sm transition">+ Buat Modul Ajar</button>
           </div>
 
-          <!-- Daftar Modul -->
           <div id="modListGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
 
-          <!-- Wizard Modul Ajar -->
           <div id="modWizardBox" class="hidden bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
             <div class="flex items-center justify-between border-b border-slate-100 pb-3">
               <h2 class="text-sm sm:text-base font-extrabold text-slate-900">Susun Modul Ajar Baru</h2>
@@ -391,7 +421,6 @@
             </div>
           </div>
 
-          <!-- Editor Modul Ajar -->
           <div id="modEditorBox" class="hidden bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
               <div>
@@ -421,7 +450,6 @@
               <div class="lg:col-span-3 space-y-4">
                 <div id="modEdSectionBody" class="space-y-3"></div>
 
-                <!-- Revisi Bagian -->
                 <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2.5">
                   <div class="text-xs font-bold text-slate-800">Minta Usulan Perbaikan Bagian Ini</div>
                   <div class="flex flex-col sm:flex-row gap-2">
@@ -447,7 +475,6 @@
                     </div>
                   </div>
 
-                  <!-- Panel Lipat Opsi Lanjutan -->
                   <details class="pt-1">
                     <summary class="cursor-pointer text-[11px] font-bold text-slate-500 hover:text-slate-800">Opsi Lanjutan (Versi Tersimpan)</summary>
                     <div id="modRevisionHistoryList" class="mt-2 space-y-1.5 text-xs"></div>
@@ -459,7 +486,7 @@
         </div>
       </section>
 
-      <!-- 4. ABSENSI (SEJAJAR DI #appMain) -->
+      <!-- 4. ABSENSI -->
       <section id="att-view" class="app-view hidden space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -476,7 +503,7 @@
         </div>
       </section>
 
-      <!-- 5. JURNAL (SEJAJAR DI #appMain) -->
+      <!-- 5. JURNAL -->
       <section id="jrn-view" class="app-view hidden space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -493,7 +520,7 @@
         </div>
       </section>
 
-      <!-- 6. ASESMEN & NILAI (MOUNT POINT BERSIH) -->
+      <!-- 6. ASESMEN & NILAI -->
       <section id="asm-view" class="app-view hidden space-y-4">
         <div id="assessmentMount" class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm text-xs text-slate-500">
           Menyiapkan halaman asesmen &amp; analisis nilai...
@@ -524,7 +551,7 @@
 
     </main>
 
-    <!-- Bottom Nav HP (<768px) — 4 ikon target sentuh min 44px -->
+    <!-- Bottom Nav HP -->
     <nav aria-label="Navigasi Bawah" class="no-print md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 grid grid-cols-4 h-16">
       <button type="button" data-nav="home-view" class="touch-target flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold text-slate-600">
         <span class="text-base">🏠</span><span>Beranda</span>
@@ -542,19 +569,35 @@
   </div>
 
   <!-- =================================================================== -->
-  <!-- MODAL ONBOARDING 3 LANGKAH                                          -->
+  <!-- MODAL ONBOARDING 3 LANGKAH (DENGAN PILIHAN 2 MODE PROFIL)           -->
   <!-- =================================================================== -->
   <div id="modalOnboarding" class="no-print fixed inset-0 z-[90] hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-xl w-full max-h-[90vh] flex flex-col overflow-hidden">
       <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
         <div>
           <h2 class="text-base font-extrabold text-slate-900">Mulai Siapkan Kelas Anda</h2>
-          <p id="obStepLabel" class="text-xs text-slate-500">Langkah 1 dari 3 — Identitas Guru &amp; Sekolah</p>
+          <p id="obStepLabel" class="text-xs text-slate-500">Langkah 1 dari 3 — Mode Mengajar &amp; Identitas</p>
         </div>
         <button type="button" data-ui-action="close-onboarding" class="touch-target rounded-lg text-slate-400 hover:bg-slate-100">✕</button>
       </div>
       <div class="p-5 overflow-y-auto space-y-4 flex-1 text-xs">
         <div id="obStep1" class="space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <label class="flex items-start gap-2 p-3 rounded-xl border-2 border-indigo-600 bg-indigo-50 cursor-pointer" id="obModeCardKelas">
+              <input type="radio" name="obTeachingMode" value="guru_kelas" checked class="mt-0.5" />
+              <div>
+                <div class="font-extrabold text-indigo-900">Guru Kelas</div>
+                <div class="text-[11px] text-indigo-800/80">1 kelas binaan, banyak mapel. Input murid cukup 1x.</div>
+              </div>
+            </label>
+            <label class="flex items-start gap-2 p-3 rounded-xl border-2 border-slate-200 bg-white cursor-pointer" id="obModeCardMapel">
+              <input type="radio" name="obTeachingMode" value="guru_mapel" class="mt-0.5" />
+              <div>
+                <div class="font-extrabold text-slate-900">Guru Mata Pelajaran</div>
+                <div class="text-[11px] text-slate-600">Lintas banyak kelas. Murid terpisah per kelas.</div>
+              </div>
+            </label>
+          </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div><label class="block font-bold mb-1">Nama Guru</label><input id="obTeacherName" type="text" class="w-full rounded-xl border border-slate-300 px-3 py-2" /></div>
             <div><label class="block font-bold mb-1">NIP Guru (opsional)</label><input id="obTeacherNip" type="text" class="w-full rounded-xl border border-slate-300 px-3 py-2" /></div>
@@ -565,7 +608,7 @@
         </div>
         <div id="obStep2" class="hidden space-y-3">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div><label class="block font-bold mb-1">Nama Kelas</label><input id="obClassName" type="text" placeholder="Contoh: Kelas VB" class="w-full rounded-xl border border-slate-300 px-3 py-2" /></div>
+            <div><label class="block font-bold mb-1">Nama Kelas Utama</label><input id="obClassName" type="text" placeholder="Contoh: Kelas VB" class="w-full rounded-xl border border-slate-300 px-3 py-2" /></div>
             <div>
               <label class="block font-bold mb-1">Fase</label>
               <select id="obClassFase" class="w-full rounded-xl border border-slate-300 px-3 py-2">
@@ -593,7 +636,7 @@
           </div>
         </div>
         <div id="obStep3" class="hidden space-y-3">
-          <p class="text-slate-600">Tempel daftar nama murid dari Excel atau WhatsApp (satu nama per baris). Anda juga bisa melewati langkah ini dan mengisi nanti.</p>
+          <p class="text-slate-600">Tempel daftar nama murid dari Excel atau WhatsApp (satu nama per baris). Daftar ini tersimpan <strong>sekali di level kelas</strong> dan otomatis dipakai semua mata pelajaran.</p>
           <textarea id="obStudentPaste" rows="5" placeholder="Adi Pratama&#10;Aisyah Rahma&#10;Bima Saputra" class="w-full rounded-xl border border-slate-300 px-3 py-2"></textarea>
         </div>
       </div>
@@ -607,9 +650,7 @@
     </div>
   </div>
 
-  <!-- =================================================================== -->
-  <!-- MODAL PENGATURAN, CADANGAN & TENTANG APLIKASI                       -->
-  <!-- =================================================================== -->
+  <!-- MODAL PENGATURAN -->
   <div id="modalSettings" class="no-print fixed inset-0 z-[90] hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-lg w-full max-h-[90vh] flex flex-col overflow-hidden">
       <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
@@ -643,9 +684,7 @@
     </div>
   </div>
 
-  <!-- =================================================================== -->
-  <!-- MODAL PRATINJAU CETAK MODUL AJAR                                    -->
-  <!-- =================================================================== -->
+  <!-- MODAL PRATINJAU CETAK -->
   <div id="modalPreview" class="fixed inset-0 z-[95] hidden bg-slate-900/60 p-4 flex items-center justify-center">
     <div class="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden">
       <div class="no-print px-5 py-3 border-b border-slate-200 flex items-center justify-between">
@@ -659,9 +698,7 @@
     </div>
   </div>
 
-  <!-- =================================================================== -->
-  <!-- MODAL KONFIRMASI TUNGGAL (Esc & Focus-Trap)                         -->
-  <!-- =================================================================== -->
+  <!-- MODAL KONFIRMASI TUNGGAL -->
   <div id="mgConfirmModal" class="no-print fixed inset-0 z-[110] hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="mgConfirmTitle">
     <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-5 space-y-4">
       <h3 id="mgConfirmTitle" class="text-base font-extrabold text-slate-900">Konfirmasi</h3>
@@ -673,25 +710,20 @@
     </div>
   </div>
 
-  <!-- SATU TOAST TERPADU -->
+  <!-- TOAST -->
   <div id="appToast" role="status" aria-live="polite" class="no-print hidden fixed bottom-20 md:bottom-5 right-4 left-4 sm:left-auto z-[120] px-4 py-3 rounded-xl text-xs sm:text-sm font-semibold shadow-xl"></div>
 
-  <!-- =================================================================== -->
-  <!-- 1) CDN EKSTERNAL (URUTAN WAJIB)                                     -->
-  <!-- =================================================================== -->
+  <!-- CDN EKSTERNAL -->
   <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 
-  <!-- =================================================================== -->
-  <!-- 2) EVENT BUS & 3) STORAGE                                           -->
-  <!-- =================================================================== -->
+  <!-- EVENT BUS & STORAGE -->
   <script src="js/core/event-bus.js"></script>
   <script src="js/core/storage.js"></script>
-  <!-- =================================================================== -->
-  <!-- 4) SKRIP INTI SHELL (MejaGuruUI, Onboarding, Master, Modul, Doc)    -->
-  <!-- =================================================================== -->
+
+  <!-- SKRIP INTI SHELL -->
   <script>
     (() => {
       "use strict";
@@ -723,7 +755,6 @@
         diterbitkan: "Diterbitkan",
         arsip: "Arsip"
       };
-
       const MONTH_ID = [
         "Januari", "Februari", "Maret", "April", "Mei", "Juni",
         "Juli", "Agustus", "September", "Oktober", "November", "Desember"
@@ -739,12 +770,9 @@
         pendingRevision: null,
         autosaveTimer: null,
         wizardLink: { tp_id: "", subject_id: "", class_id: "", split_pattern: "" },
-        context: { academic_year_id: "", semester_id: "", class_id: "", subject_id: "" }
+        context: { active_profile_id: "", academic_year_id: "", semester_id: "", class_id: "", subject_id: "" }
       };
 
-      /* ---------------------------------------------------------------- */
-      /* UTILITAS DASAR                                                    */
-      /* ---------------------------------------------------------------- */
       function escapeHtml(str) {
         return String(str ?? "")
           .replace(/&/g, "&amp;")
@@ -753,38 +781,24 @@
           .replace(/"/g, "&quot;")
           .replace(/'/g, "&#39;");
       }
-
-      function nl2brSafe(str) {
-        return escapeHtml(str).replace(/\r?\n/g, "<br>");
-      }
-
+      function nl2brSafe(str) { return escapeHtml(str).replace(/\r?\n/g, "<br>"); }
       function deepClone(obj) {
         if (obj === null || obj === undefined) return obj;
-        try {
-          if (typeof window.structuredClone === "function") return window.structuredClone(obj);
-        } catch {}
+        try { if (typeof window.structuredClone === "function") return window.structuredClone(obj); } catch {}
         return JSON.parse(JSON.stringify(obj));
       }
-
       function todayId() {
         const d = new Date();
         return `${d.getDate()} ${MONTH_ID[d.getMonth()]} ${d.getFullYear()}`;
       }
-
       function formatShortTime(iso) {
         if (!iso) return "-";
         const d = new Date(iso);
         if (Number.isNaN(d.getTime())) return "-";
         return `${d.getDate()} ${MONTH_ID[d.getMonth()].slice(0, 3)} ${d.getFullYear()}, ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
       }
-
       function sanitizeFilename(str) {
-        return String(str || "Modul_Ajar")
-          .normalize("NFKD")
-          .replace(/[\u0300-\u036f]/g, "")
-          .replace(/[\\/:*?"<>|\x00-\x1f]+/g, "")
-          .replace(/\s+/g, "_")
-          .slice(0, 70) || "Modul_Ajar";
+        return String(str || "Modul_Ajar").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[\\/:*?"<>|\x00-\x1f]+/g, "").replace(/\s+/g, "_").slice(0, 70) || "Modul_Ajar";
       }
 
       function setSaveStatus(status, text) {
@@ -807,21 +821,15 @@
         }
       }
 
-      /* ---------------------------------------------------------------- */
-      /* 1. HELPER GLOBAL: window.MejaGuruUI                               */
-      /* ---------------------------------------------------------------- */
       let toastTimer = null;
       function toast(message, type = "info", durationMs = 3200) {
         const el = document.getElementById("appToast");
         if (!el) return;
         const cls =
-          type === "error"
-            ? "bg-rose-700 text-white border border-rose-800"
-            : type === "success"
-            ? "bg-emerald-700 text-white border border-emerald-800"
-            : type === "warning"
-            ? "bg-amber-600 text-white border border-amber-700"
-            : "bg-slate-900 text-white border border-slate-800";
+          type === "error" ? "bg-rose-700 text-white border border-rose-800"
+          : type === "success" ? "bg-emerald-700 text-white border border-emerald-800"
+          : type === "warning" ? "bg-amber-600 text-white border border-amber-700"
+          : "bg-slate-900 text-white border border-slate-800";
         el.textContent = String(message || "");
         el.className = `no-print fixed bottom-20 md:bottom-5 right-4 left-4 sm:left-auto z-[120] px-4 py-3 rounded-xl text-xs sm:text-sm font-semibold shadow-xl transition-all ${cls}`;
         clearTimeout(toastTimer);
@@ -830,13 +838,7 @@
 
       let confirmResolve = null;
       let confirmLastFocus = null;
-      function confirmModal({
-        title = "Konfirmasi",
-        body = "Apakah Anda yakin ingin melanjutkan?",
-        confirmText = "Ya, Lanjutkan",
-        cancelText = "Batal",
-        danger = false
-      } = {}) {
+      function confirmModal({ title = "Konfirmasi", body = "Apakah Anda yakin?", confirmText = "Ya, Lanjutkan", cancelText = "Batal", danger = false } = {}) {
         const modal = document.getElementById("mgConfirmModal");
         if (!modal) return Promise.resolve(false);
         confirmLastFocus = document.activeElement;
@@ -851,52 +853,35 @@
           : "touch-target px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700";
         modal.classList.remove("hidden");
         setTimeout(() => cancelBtn.focus(), 10);
-        return new Promise((resolve) => {
-          confirmResolve = resolve;
-        });
+        return new Promise((resolve) => { confirmResolve = resolve; });
       }
-
       function finishConfirm(result) {
         const modal = document.getElementById("mgConfirmModal");
         if (!modal || modal.classList.contains("hidden")) return;
         modal.classList.add("hidden");
-        if (confirmLastFocus && typeof confirmLastFocus.focus === "function") {
-          confirmLastFocus.focus();
-        }
-        if (confirmResolve) {
-          const r = confirmResolve;
-          confirmResolve = null;
-          r(result);
-        }
+        if (confirmLastFocus && typeof confirmLastFocus.focus === "function") confirmLastFocus.focus();
+        if (confirmResolve) { const r = confirmResolve; confirmResolve = null; r(result); }
       }
 
       async function safeFetchJson(url, options = {}, timeoutMs = 60000) {
         const controller = typeof AbortController === "function" ? new AbortController() : null;
         const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
         try {
-          const res = await fetch(url, {
-            ...options,
-            signal: controller ? controller.signal : undefined
-          });
+          const res = await fetch(url, { ...options, signal: controller ? controller.signal : undefined });
           const rawText = await res.text();
           let data = null;
-          try {
-            data = JSON.parse(rawText);
-          } catch {}
+          try { data = JSON.parse(rawText); } catch {}
           if (!res.ok) {
-            const friendly =
-              data?.error?.message_ramah_guru ||
-              data?.error ||
-              "Layanan sedang sibuk. Silakan tunggu sebentar lalu coba kembali.";
-            return { ok: false, status: res.status, data, error: String(friendly) };
+            return { ok: false, status: res.status, data, error: String(data?.error?.message_ramah_guru || data?.error || "Layanan sedang sibuk.") };
           }
           return { ok: true, status: res.status, data, error: null };
         } catch (err) {
-          const msg =
-            err?.name === "AbortError"
-              ? "Proses memerlukan waktu terlalu lama. Coba gunakan Mode Cepat atau periksa koneksi internet Anda."
-              : "Tidak dapat terhubung ke layanan. Periksa koneksi internet Anda lalu coba lagi.";
-          return { ok: false, status: 0, data: null, error: msg };
+          return {
+            ok: false,
+            status: 0,
+            data: null,
+            error: err?.name === "AbortError" ? "Proses terlalu lama. Coba Mode Cepat." : "Tidak dapat terhubung ke layanan."
+          };
         } finally {
           if (timer) clearTimeout(timer);
         }
@@ -905,7 +890,6 @@
       async function piiCheckAndScrub(text, classId) {
         let content = String(text || "");
         if (!content.trim()) return { proceed: true, scrubbedText: content, detected: [] };
-
         const detected = [];
         const nameMap = [];
         try {
@@ -920,30 +904,20 @@
             });
           }
         } catch {}
-
-        if (nameMap.length > 0) {
-          detected.push(`nama murid aktif (${nameMap.slice(0, 3).map((m) => m.name).join(", ")})`);
-        }
+        if (nameMap.length > 0) detected.push(`nama murid (${nameMap.slice(0, 3).map((m) => m.name).join(", ")})`);
         if (/\b\d{10}\b/.test(content)) detected.push("angka 10 digit (mirip NISN)");
         if (/(?:\+62|62|0)8[1-9][0-9\-\s]{7,11}/.test(content)) detected.push("nomor telepon");
         if (/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/.test(content)) detected.push("alamat email");
-
-        if (detected.length === 0) {
-          return { proceed: true, scrubbedText: content, detected: [] };
-        }
+        if (detected.length === 0) return { proceed: true, scrubbedText: content, detected: [] };
 
         const allowScrub = await confirmModal({
           title: "Perlindungan Privasi Data Murid",
-          body: `Kami menemukan ${detected.join(", ")} pada teks yang akan diproses.\n\nApakah Anda ingin menyamarkan data tersebut secara otomatis (contoh: [Murid 1]) sebelum melanjutkan?`,
-          confirmText: "Samarkan Otomatis & Lanjutkan",
-          cancelText: "Batal & Periksa",
+          body: `Kami menemukan ${detected.join(", ")}.\n\nSamarkan otomatis sebelum melanjutkan?`,
+          confirmText: "Samarkan & Lanjutkan",
+          cancelText: "Batal",
           danger: true
         });
-
-        if (!allowScrub) {
-          return { proceed: false, scrubbedText: content, detected };
-        }
-
+        if (!allowScrub) return { proceed: false, scrubbedText: content, detected };
         let scrubbed = content;
         nameMap.forEach(({ name, token }) => {
           const esc = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -953,39 +927,25 @@
           .replace(/\b\d{10}\b/g, "[Nomor Identitas]")
           .replace(/(?:\+62|62|0)8[1-9][0-9\-\s]{7,11}/g, "[Nomor Telepon]")
           .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, "[Email]");
-
         return { proceed: true, scrubbedText: scrubbed, detected };
       }
 
       /* ---------------------------------------------------------------- */
-      /* 2. ROUTER KETAT: navigateTo(viewId, opts)                         */
+      /* ROUTER                                                            */
       /* ---------------------------------------------------------------- */
       function navigateTo(viewId, opts = {}) {
         const targetId = VALID_VIEWS.includes(viewId) ? viewId : "home-view";
-        if (opts.returnTo && VALID_VIEWS.includes(opts.returnTo)) {
-          state.returnTo = opts.returnTo;
-        }
-
-        // Sembunyikan seluruh .app-view secara eksplisit
-        document.querySelectorAll(".app-view").forEach((el) => {
-          el.classList.add("hidden");
-        });
-
-        const targetEl = document.getElementById(targetId);
-        if (targetEl) targetEl.classList.remove("hidden");
+        if (opts.returnTo && VALID_VIEWS.includes(opts.returnTo)) state.returnTo = opts.returnTo;
+        document.querySelectorAll(".app-view").forEach((el) => el.classList.add("hidden"));
+        document.getElementById(targetId)?.classList.remove("hidden");
         state.currentView = targetId;
 
-        // Highlight menu sidebar
         document.querySelectorAll(".sidebar-nav-btn[data-nav]").forEach((btn) => {
-          const navTarget = btn.dataset.nav;
-          const active =
-            navTarget === targetId ||
-            (navTarget === "att-view" && targetId === "jrn-view");
+          const active = btn.dataset.nav === targetId || (btn.dataset.nav === "att-view" && targetId === "jrn-view");
           btn.classList.toggle("bg-indigo-50", active);
           btn.classList.toggle("text-indigo-700", active);
           btn.classList.toggle("text-slate-700", !active);
         });
-
         closeDrawer();
 
         if (targetId === "home-view") renderHomeView();
@@ -993,16 +953,10 @@
         else if (targetId === "cur-view") {
           switchCurSubTab(opts.subTab === "mod" ? "mod" : "cur");
           window.EduPlanCurriculum?.open?.();
-        } else if (targetId === "att-view") {
-          window.EduPlanAttendance?.open?.();
-        } else if (targetId === "jrn-view") {
-          (window.MejaGuruJournal || window.EduPlanJournal)?.open?.();
-        } else if (targetId === "asm-view") {
-          window.MejaGuruAssessment?.open?.();
-        } else if (targetId === "doc-view") {
-          renderDocumentCenter();
-        }
-
+        } else if (targetId === "att-view") window.EduPlanAttendance?.open?.();
+        else if (targetId === "jrn-view") (window.MejaGuruJournal || window.EduPlanJournal)?.open?.();
+        else if (targetId === "asm-view") window.MejaGuruAssessment?.open?.();
+        else if (targetId === "doc-view") renderDocumentCenter();
         window.scrollTo({ top: 0, behavior: "instant" });
       }
 
@@ -1010,19 +964,10 @@
         const isMod = tab === "mod";
         document.getElementById("cur-panel")?.classList.toggle("hidden", isMod);
         document.getElementById("mod-panel")?.classList.toggle("hidden", !isMod);
-
         const curBtn = document.querySelector("[data-cur-tab='curriculum']");
         const modBtn = document.querySelector("[data-mod-tab='modules']");
-        if (curBtn) {
-          curBtn.className = isMod
-            ? "touch-target px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900"
-            : "touch-target px-3.5 py-1.5 rounded-lg text-xs font-bold bg-white text-indigo-700 shadow-sm";
-        }
-        if (modBtn) {
-          modBtn.className = isMod
-            ? "touch-target px-3.5 py-1.5 rounded-lg text-xs font-bold bg-white text-indigo-700 shadow-sm"
-            : "touch-target px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900";
-        }
+        if (curBtn) curBtn.className = isMod ? "touch-target px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900" : "touch-target px-3.5 py-1.5 rounded-lg text-xs font-bold bg-white text-indigo-700 shadow-sm";
+        if (modBtn) modBtn.className = isMod ? "touch-target px-3.5 py-1.5 rounded-lg text-xs font-bold bg-white text-indigo-700 shadow-sm" : "touch-target px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900";
         if (isMod) renderModuleList();
       }
 
@@ -1030,32 +975,59 @@
         document.getElementById("appSidebar")?.classList.remove("-translate-x-full");
         document.getElementById("sidebarBackdrop")?.classList.remove("hidden");
       }
-
       function closeDrawer() {
         document.getElementById("appSidebar")?.classList.add("-translate-x-full");
         document.getElementById("sidebarBackdrop")?.classList.add("hidden");
       }
-
       function toggleSidebarCollapse() {
         document.getElementById("appSidebar")?.classList.toggle("app-sidebar-collapsed");
       }
 
       /* ---------------------------------------------------------------- */
-      /* 3. TOP CONTEXT BAR TUNGGAL                                        */
+      /* TOP CONTEXT BAR DENGAN CASCADING KETAT                            */
       /* ---------------------------------------------------------------- */
       async function refreshContextBar() {
         if (!window.AppStore) return;
-        const ctx = await window.AppStore.getActiveContext();
+        const ctx = await window.AppStore.getValidActiveContext();
         state.context = ctx;
+
+        const profile = await window.AppStore.getTeacherProfile();
+        const mode = profile?.teaching_mode === "guru_mapel" ? "guru_mapel" : "guru_kelas";
+
+        const badge = document.getElementById("ctxModeBadge");
+        if (badge) {
+          badge.textContent = mode === "guru_mapel" ? "Guru Mapel" : "Guru Kelas";
+          badge.className = mode === "guru_mapel"
+            ? "hidden sm:inline-flex items-center px-2 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-700 shrink-0"
+            : "hidden sm:inline-flex items-center px-2 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-[10px] font-bold text-indigo-700 shrink-0";
+        }
 
         const years = await window.AppStore.getAcademicYears();
         const semesters = await window.AppStore.getSemesters(ctx.academic_year_id || undefined);
-        const classes = await window.AppStore.getClasses(
+        const allClasses = await window.AppStore.getClasses(
           ctx.academic_year_id ? { academic_year_id: ctx.academic_year_id } : {}
         );
-        const subjects = ctx.class_id
-          ? await window.AppStore.getSubjectsByClass(ctx.class_id)
-          : await window.AppStore.getSubjects();
+
+        let classes = [];
+        let subjects = [];
+
+        if (mode === "guru_kelas") {
+          classes = allClasses;
+          subjects = ctx.class_id
+            ? await window.AppStore.getSubjectsByClass(ctx.class_id, {
+                semester_id: ctx.semester_id || undefined,
+                profile_id: ctx.active_profile_id || undefined
+              })
+            : [];
+        } else {
+          subjects = await window.AppStore.getSubjects();
+          classes = ctx.subject_id
+            ? await window.AppStore.getClassesBySubject(ctx.subject_id, {
+                semester_id: ctx.semester_id || undefined,
+                profile_id: ctx.active_profile_id || undefined
+              })
+            : allClasses;
+        }
 
         const fillSelect = (id, items, selectedVal, emptyLabel, labelFn) => {
           const sel = document.getElementById(id);
@@ -1071,39 +1043,48 @@
 
         fillSelect("ctxYearSelect", years, ctx.academic_year_id, "Tahun Ajaran", (x) => x.label || "2026/2027");
         fillSelect("ctxSemesterSelect", semesters, ctx.semester_id, "Semester", (x) => x.label || "Ganjil");
-        fillSelect("ctxClassSelect", classes, ctx.class_id, "Pilih Kelas", (x) => x.name || x.fase || "Kelas");
-        fillSelect("ctxSubjectSelect", subjects, ctx.subject_id, "Semua Mapel", (x) => x.name || "Mapel");
+        fillSelect("ctxClassSelect", classes, ctx.class_id, "Belum Ada Kelas", (x) => x.name || x.fase || "Kelas");
+        fillSelect("ctxSubjectSelect", subjects, ctx.subject_id, "Belum Ada Mapel", (x) => x.name || "Mapel");
+
+        const alertEl = document.getElementById("ctxEmptyAlert");
+        const alertText = document.getElementById("ctxEmptyAlertText");
+        if (alertEl && alertText) {
+          if (classes.length === 0 || subjects.length === 0) {
+            alertText.textContent =
+              mode === "guru_kelas"
+                ? "Kelas aktif belum memiliki mata pelajaran yang terhubung."
+                : "Mata pelajaran aktif belum dihubungkan ke kelas mana pun.";
+            alertEl.classList.remove("hidden");
+          } else {
+            alertEl.classList.add("hidden");
+          }
+        }
       }
 
       /* ---------------------------------------------------------------- */
-      /* 4. BERANDA                                                        */
+      /* BERANDA                                                           */
       /* ---------------------------------------------------------------- */
       async function renderHomeView() {
         if (!window.AppStore) return;
         const staleDocs = await window.AppStore.getDocuments({ is_stale: true });
         const staleEl = document.getElementById("homeStaleList");
         if (staleEl) {
-          if (!staleDocs.length) {
-            staleEl.innerHTML = `<div class="rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 px-3 py-2.5 font-semibold">Semua dokumen sudah mutakhir.</div>`;
-          } else {
-            staleEl.innerHTML = staleDocs
-              .slice(0, 5)
-              .map((d) => `
+          staleEl.innerHTML = !staleDocs.length
+            ? `<div class="rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 px-3 py-2.5 font-semibold">Semua dokumen sudah mutakhir.</div>`
+            : staleDocs.slice(0, 5).map((d) => `
                 <div class="flex items-center justify-between gap-2 py-2 border-b border-slate-100 last:border-0">
                   <div class="min-w-0">
                     <div class="font-bold text-slate-800 truncate">${escapeHtml(d.title || "Dokumen")}</div>
                     <div class="text-[11px] text-amber-700">${escapeHtml(d.stale_reason || "Perlu diperbarui")}</div>
                   </div>
                   <button type="button" data-nav="doc-view" class="shrink-0 text-[11px] font-bold text-indigo-600 hover:underline">Tinjau</button>
-                </div>`)
-              .join("");
-          }
+                </div>`).join("");
         }
 
         const classes = await window.AppStore.getClasses();
         const subjects = state.context.class_id
-          ? await window.AppStore.getSubjectsByClass(state.context.class_id)
-          : await window.AppStore.getSubjects();
+          ? await window.AppStore.getSubjectsByClass(state.context.class_id, { semester_id: state.context.semester_id || undefined })
+          : [];
         const students = state.context.class_id
           ? await window.AppStore.getStudentsByClass(state.context.class_id, { activeOnly: true })
           : [];
@@ -1123,12 +1104,37 @@
       }
 
       /* ---------------------------------------------------------------- */
-      /* 5. MASTER DATA (PROFIL & KELAS)                                   */
+      /* PROFIL & KELAS (2 MODE + INPUT MURID DI LEVEL KELAS)              */
       /* ---------------------------------------------------------------- */
       async function renderMasterView() {
         if (!window.AppStore) return;
+        const profiles = await window.AppStore.getProfiles();
         const prof = await window.AppStore.getTeacherProfile();
         const sch = await window.AppStore.getSchool();
+        const mode = prof?.teaching_mode === "guru_mapel" ? "guru_mapel" : "guru_kelas";
+
+        const switcher = document.getElementById("mpProfileSwitcher");
+        if (switcher) {
+          switcher.innerHTML = profiles.length
+            ? profiles.map((p) => `<option value="${escapeHtml(p.id)}"${p.id === prof?.id ? " selected" : ""}>${escapeHtml(p.name || "Profil")} (${p.teaching_mode === "guru_mapel" ? "Guru Mapel" : "Guru Kelas"})</option>`).join("")
+            : `<option value="">Belum ada profil</option>`;
+        }
+
+        const btnKelas = document.getElementById("btnModeGuruKelas");
+        const btnMapel = document.getElementById("btnModeGuruMapel");
+        const badgeKelas = document.getElementById("badgeModeGuruKelas");
+        const badgeMapel = document.getElementById("badgeModeGuruMapel");
+        if (btnKelas && btnMapel) {
+          btnKelas.className = mode === "guru_kelas"
+            ? "text-left rounded-2xl border-2 border-indigo-600 bg-indigo-50/70 p-4 transition space-y-1"
+            : "text-left rounded-2xl border-2 border-slate-200 bg-white p-4 hover:border-indigo-300 transition space-y-1";
+          btnMapel.className = mode === "guru_mapel"
+            ? "text-left rounded-2xl border-2 border-emerald-600 bg-emerald-50/70 p-4 transition space-y-1"
+            : "text-left rounded-2xl border-2 border-slate-200 bg-white p-4 hover:border-emerald-300 transition space-y-1";
+          badgeKelas?.classList.toggle("hidden", mode !== "guru_kelas");
+          badgeMapel?.classList.toggle("hidden", mode !== "guru_mapel");
+        }
+
         document.getElementById("mpTeacherName").value = prof?.name || "";
         document.getElementById("mpTeacherNip").value = prof?.nip || "";
         document.getElementById("mpSchoolName").value = sch?.name || "";
@@ -1136,33 +1142,43 @@
         document.getElementById("mpPrincipalNip").value = sch?.principal_nip || "";
         document.getElementById("mpSchoolCity").value = sch?.city || "";
 
-        const classes = await window.AppStore.getClasses();
+        const classes = await window.AppStore.getClasses(
+          state.context.academic_year_id ? { academic_year_id: state.context.academic_year_id } : {}
+        );
+        const activeClassObj = classes.find((c) => c.id === state.context.class_id);
+        const classLabelEl = document.getElementById("masterStudentClassLabel");
+        if (classLabelEl) classLabelEl.textContent = activeClassObj ? `— ${activeClassObj.name}` : "";
+
         const classList = document.getElementById("masterClassList");
         if (classList) {
           classList.innerHTML = classes.length
-            ? classes
-                .map((c) => `
-                  <div class="flex items-center justify-between gap-2 rounded-xl border border-slate-200 px-3 py-2 bg-slate-50">
-                    <div><span class="font-bold text-slate-800">${escapeHtml(c.name || "-")}</span> <span class="text-slate-500">• ${escapeHtml(c.fase || "")}</span></div>
-                    <button type="button" data-master-del-class="${escapeHtml(c.id)}" class="text-rose-600 font-bold hover:underline">Hapus</button>
-                  </div>`)
-                .join("")
+            ? classes.map((c) => `
+                <div class="flex items-center justify-between gap-2 rounded-xl border ${c.id === state.context.class_id ? "border-indigo-400 bg-indigo-50/50" : "border-slate-200 bg-slate-50"} px-3 py-2">
+                  <button type="button" data-master-select-class="${escapeHtml(c.id)}" class="text-left flex-1 min-w-0">
+                    <span class="font-bold text-slate-800">${escapeHtml(c.name || "-")}</span>
+                    <span class="text-slate-500"> • ${escapeHtml(c.fase || "")}</span>
+                  </button>
+                  <button type="button" data-master-del-class="${escapeHtml(c.id)}" class="text-rose-600 font-bold hover:underline shrink-0">Hapus</button>
+                </div>`).join("")
             : `<div class="text-slate-400 py-2">Belum ada kelas. Tambahkan kelas di atas.</div>`;
         }
 
         const subjects = state.context.class_id
-          ? await window.AppStore.getSubjectsByClass(state.context.class_id)
+          ? await window.AppStore.getSubjectsByClass(state.context.class_id, {
+              semester_id: state.context.semester_id || undefined
+            })
           : await window.AppStore.getSubjects();
+        const subjHint = document.getElementById("masterSubjHint");
+        if (subjHint) subjHint.textContent = activeClassObj ? `Terhubung ke ${activeClassObj.name}` : "Semua mapel";
+
         const subjList = document.getElementById("masterSubjectList");
         if (subjList) {
           subjList.innerHTML = subjects.length
-            ? subjects
-                .map((s) => `
-                  <div class="flex items-center justify-between gap-2 rounded-xl border border-slate-200 px-3 py-2 bg-slate-50">
-                    <div><span class="font-bold text-slate-800">${escapeHtml(s.name)}</span> <span class="text-slate-500">• ${s.jp_per_week || 0} JP/minggu</span></div>
-                    <button type="button" data-master-del-subj="${escapeHtml(s.id)}" class="text-rose-600 font-bold hover:underline">Hapus</button>
-                  </div>`)
-                .join("")
+            ? subjects.map((s) => `
+                <div class="flex items-center justify-between gap-2 rounded-xl border border-slate-200 px-3 py-2 bg-slate-50">
+                  <div><span class="font-bold text-slate-800">${escapeHtml(s.name)}</span> <span class="text-slate-500">• ${s.jp_per_week || 0} JP/minggu</span></div>
+                  <button type="button" data-master-del-subj="${escapeHtml(s.id)}" class="text-rose-600 font-bold hover:underline">Hapus</button>
+                </div>`).join("")
             : `<div class="text-slate-400 py-2">Belum ada mata pelajaran untuk kelas ini.</div>`;
         }
 
@@ -1173,25 +1189,22 @@
         const stuList = document.getElementById("masterStudentList");
         if (stuList) {
           stuList.innerHTML = students.length
-            ? students
-                .map((st, idx) => `
-                  <div class="flex items-center justify-between gap-2 rounded-xl border border-slate-200 px-3 py-2 bg-slate-50">
-                    <span class="truncate"><strong class="text-slate-400 mr-1">${st.absen_no || idx + 1}.</strong>${escapeHtml(st.name)}</span>
-                    <button type="button" data-master-del-stu="${escapeHtml(st.id)}" class="text-rose-600 font-bold shrink-0">✕</button>
-                  </div>`)
-                .join("")
+            ? students.map((st, idx) => `
+                <div class="flex items-center justify-between gap-2 rounded-xl border border-slate-200 px-3 py-2 bg-slate-50">
+                  <span class="truncate"><strong class="text-slate-400 mr-1">${st.absen_no || idx + 1}.</strong>${escapeHtml(st.name)}</span>
+                  <button type="button" data-master-del-stu="${escapeHtml(st.id)}" class="text-rose-600 font-bold shrink-0">✕</button>
+                </div>`).join("")
             : `<div class="sm:col-span-2 lg:col-span-3 text-slate-400 py-2">Belum ada nama murid pada kelas aktif.</div>`;
         }
       }
 
       /* ---------------------------------------------------------------- */
-      /* 6. MODUL AJAR (WIZARD, EDITOR, REVISI, CETAK & DOCX)              */
+      /* MODUL AJAR                                                        */
       /* ---------------------------------------------------------------- */
       async function renderModuleList() {
         if (!window.AppStore) return;
         const grid = document.getElementById("modListGrid");
         if (!grid) return;
-
         const q = (document.getElementById("modSearchInput")?.value || "").trim().toLowerCase();
         const statusFilter = document.getElementById("modStatusFilter")?.value || "ALL";
         const docs = await window.AppStore.getDocuments({ doc_type: "modul_ajar" });
@@ -1199,38 +1212,25 @@
           const hay = `${d.title} ${d.data?.identitas?.mata_pelajaran || ""} ${d.data?.identitas?.fase_kelas || ""}`.toLowerCase();
           return (!q || hay.includes(q)) && (statusFilter === "ALL" || d.status === statusFilter);
         });
-
         if (!filtered.length) {
-          grid.innerHTML = `
-            <div class="md:col-span-2 lg:col-span-3 bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center space-y-2">
-              <div class="text-sm font-extrabold text-slate-900">Belum Ada Modul Ajar</div>
-              <p class="text-xs text-slate-500">Klik tombol "+ Buat Modul Ajar" untuk menyusun draf pertama Anda.</p>
-            </div>`;
+          grid.innerHTML = `<div class="md:col-span-2 lg:col-span-3 bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center space-y-2"><div class="text-sm font-extrabold text-slate-900">Belum Ada Modul Ajar</div><p class="text-xs text-slate-500">Klik tombol "+ Buat Modul Ajar" untuk menyusun draf pertama Anda.</p></div>`;
           return;
         }
-
-        grid.innerHTML = filtered
-          .map((d) => {
-            const staleBadge = d.is_stale
-              ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">Perlu diperbarui</span>`
-              : "";
-            return `
-              <article class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col justify-between gap-3">
-                <div class="space-y-1.5">
-                  <div class="flex flex-wrap items-center gap-1.5">
-                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">${escapeHtml(STATUS_LABELS[d.status] || "Draf")}</span>
-                    ${staleBadge}
-                  </div>
-                  <h3 class="text-sm font-extrabold text-slate-900 line-clamp-2">${escapeHtml(d.title || "Modul Ajar")}</h3>
-                  <p class="text-xs text-slate-500">${escapeHtml(d.data?.identitas?.mata_pelajaran || "-")} • ${escapeHtml(d.data?.identitas?.fase_kelas || "-")}</p>
-                </div>
-                <div class="flex items-center gap-1.5 pt-2 border-t border-slate-100">
-                  <button type="button" data-mod-open="${escapeHtml(d.id)}" class="flex-1 px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700">Buka</button>
-                  <button type="button" data-mod-del="${escapeHtml(d.id)}" class="px-2.5 py-1.5 rounded-lg border border-rose-200 text-xs font-bold text-rose-700 hover:bg-rose-50">Hapus</button>
-                </div>
-              </article>`;
-          })
-          .join("");
+        grid.innerHTML = filtered.map((d) => `
+          <article class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col justify-between gap-3">
+            <div class="space-y-1.5">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">${escapeHtml(STATUS_LABELS[d.status] || "Draf")}</span>
+                ${d.is_stale ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">Perlu diperbarui</span>` : ""}
+              </div>
+              <h3 class="text-sm font-extrabold text-slate-900 line-clamp-2">${escapeHtml(d.title || "Modul Ajar")}</h3>
+              <p class="text-xs text-slate-500">${escapeHtml(d.data?.identitas?.mata_pelajaran || "-")} • ${escapeHtml(d.data?.identitas?.fase_kelas || "-")}</p>
+            </div>
+            <div class="flex items-center gap-1.5 pt-2 border-t border-slate-100">
+              <button type="button" data-mod-open="${escapeHtml(d.id)}" class="flex-1 px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700">Buka</button>
+              <button type="button" data-mod-del="${escapeHtml(d.id)}" class="px-2.5 py-1.5 rounded-lg border border-rose-200 text-xs font-bold text-rose-700 hover:bg-rose-50">Hapus</button>
+            </div>
+          </article>`).join("");
       }
 
       function openWizardFromCurriculum(payload = {}) {
@@ -1279,11 +1279,7 @@
         const tpText = document.getElementById("modWizTpText").value.trim();
         const jml = Math.min(Math.max(Number(document.getElementById("modWizPertemuan").value) || 2, 1), 6);
         const mode = document.getElementById("modWizQualityMode").value || "seimbang";
-
-        if (!topik) {
-          toast("Isi topik atau materi pokok terlebih dahulu.", "warning");
-          return;
-        }
+        if (!topik) { toast("Isi topik atau materi pokok terlebih dahulu.", "warning"); return; }
 
         const identitas = await buildDefaultIdentitas(mapel, faseKelas, topik);
         const saved = await window.AppStore.saveDocument({
@@ -1310,20 +1306,12 @@
               pemanfaatan_digital: ""
             },
             pengalaman_belajar: Array.from({ length: jml }, (_, idx) => ({
-              pertemuan_ke: idx + 1,
-              alokasi_waktu: "",
-              kegiatan_awal: "",
-              kegiatan_inti: "",
-              kegiatan_penutup: ""
+              pertemuan_ke: idx + 1, alokasi_waktu: "", kegiatan_awal: "", kegiatan_inti: "", kegiatan_penutup: ""
             })),
             asesmen_dan_tindak_lanjut: {
-              asesmen_diagnostik: "",
-              asesmen_formatif: "",
-              asesmen_sumatif: "",
-              kunci_jawaban: "",
+              asesmen_diagnostik: "", asesmen_formatif: "", asesmen_sumatif: "", kunci_jawaban: "",
               tabel_kktp: [{ kriteria: "", perlu_bimbingan: "", cukup: "", baik: "", sangat_baik: "" }],
-              remedial: "",
-              pengayaan: ""
+              remedial: "", pengayaan: ""
             }
           }
         });
@@ -1339,50 +1327,26 @@
         const tpText = document.getElementById("modWizTpText").value.trim();
         const jml = Math.min(Math.max(Number(document.getElementById("modWizPertemuan").value) || 2, 1), 6);
         const mode = document.getElementById("modWizQualityMode").value || "seimbang";
-
-        if (!mapel || !faseKelas || !topik) {
-          toast("Lengkapi Mapel, Fase/Kelas, dan Topik terlebih dahulu.", "warning");
-          return;
-        }
+        if (!mapel || !faseKelas || !topik) { toast("Lengkapi Mapel, Fase/Kelas, dan Topik terlebih dahulu.", "warning"); return; }
 
         const pii = await piiCheckAndScrub(`${topik}\n${tpText}`, state.context.class_id);
         if (!pii.proceed) return;
 
         const btn = document.getElementById("btnModGenerateAi");
-        if (btn) {
-          btn.disabled = true;
-          btn.textContent = `Menyusun (${MODE_LABELS[mode]})...`;
-        }
-
+        if (btn) { btn.disabled = true; btn.textContent = `Menyusun (${MODE_LABELS[mode]})...`; }
         try {
           const identitas = await buildDefaultIdentitas(mapel, faseKelas, topik);
           const res = await safeFetchJson("/api/generate", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              wizard_input: {
-                mataPelajaran: mapel,
-                faseKelas,
-                topikMateri: topik,
-                tpInput: pii.scrubbedText,
-                jumlahPertemuan: jml,
-                aiModel: MODE_TO_MODEL[mode],
-                mode
-              }
+              wizard_input: { mataPelajaran: mapel, faseKelas, topikMateri: topik, tpInput: pii.scrubbedText, jumlahPertemuan: jml, aiModel: MODE_TO_MODEL[mode], mode }
             })
           });
-
-          if (!res.ok || !res.data?.success) {
-            toast(res.error || "Gagal menyusun draf otomatis.", "error");
-            return;
-          }
-
+          if (!res.ok || !res.data?.success) { toast(res.error || "Gagal menyusun draf otomatis.", "error"); return; }
           const saved = await window.AppStore.saveDocument({
-            doc_type: "modul_ajar",
-            title: topik,
-            status: "dalam_peninjauan",
-            academic_year_id: state.context.academic_year_id,
-            semester_id: state.context.semester_id,
+            doc_type: "modul_ajar", title: topik, status: "dalam_peninjauan",
+            academic_year_id: state.context.academic_year_id, semester_id: state.context.semester_id,
             class_id: state.wizardLink.class_id || state.context.class_id,
             subject_id: state.wizardLink.subject_id || state.context.subject_id,
             tp_id: state.wizardLink.tp_id,
@@ -1395,15 +1359,11 @@
               asesmen_dan_tindak_lanjut: res.data.data?.asesmen_dan_tindak_lanjut || {}
             }
           });
-
           document.getElementById("modWizardBox")?.classList.add("hidden");
           toast("Draf Modul Ajar siap ditinjau.", "success");
           openModuleEditor(saved.id);
         } finally {
-          if (btn) {
-            btn.disabled = false;
-            btn.textContent = "Susun Draf Otomatis";
-          }
+          if (btn) { btn.disabled = false; btn.textContent = "Susun Draf Otomatis"; }
         }
       }
 
@@ -1430,55 +1390,30 @@
         const sec = state.currentModSection;
         document.querySelectorAll(".mod-sec-btn").forEach((btn) => {
           const active = btn.dataset.modSection === sec;
-          btn.className = active
-            ? "mod-sec-btn w-full text-left px-3 py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white"
-            : "mod-sec-btn w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-100";
+          btn.className = active ? "mod-sec-btn w-full text-left px-3 py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white" : "mod-sec-btn w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-100";
         });
-
         if (sec === "identitas") {
           const iden = doc.data?.identitas || {};
           body.innerHTML = [
-            ["satuan_pendidikan", "Nama Sekolah"],
-            ["mata_pelajaran", "Mata Pelajaran"],
-            ["fase_kelas", "Fase / Kelas"],
-            ["topik_materi", "Topik / Materi"],
-            ["alokasi_waktu", "Alokasi Waktu"],
-            ["nama_penyusun", "Nama Guru Penyusun"],
-            ["nip_penyusun", "NIP Guru"],
-            ["nama_kepsek", "Nama Kepala Sekolah"],
-            ["nip_kepsek", "NIP Kepala Sekolah"]
-          ]
-            .map(([k, l]) => `<div><label class="block text-xs font-bold text-slate-700 mb-1">${escapeHtml(l)}</label><input type="text" data-mod-iden="${k}" value="${escapeHtml(iden[k] || "")}" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm" /></div>`)
-            .join("");
+            ["satuan_pendidikan", "Nama Sekolah"], ["mata_pelajaran", "Mata Pelajaran"], ["fase_kelas", "Fase / Kelas"],
+            ["topik_materi", "Topik / Materi"], ["alokasi_waktu", "Alokasi Waktu"], ["nama_penyusun", "Nama Guru Penyusun"],
+            ["nip_penyusun", "NIP Guru"], ["nama_kepsek", "Nama Kepala Sekolah"], ["nip_kepsek", "NIP Kepala Sekolah"]
+          ].map(([k, l]) => `<div><label class="block text-xs font-bold text-slate-700 mb-1">${escapeHtml(l)}</label><input type="text" data-mod-iden="${k}" value="${escapeHtml(iden[k] || "")}" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm" /></div>`).join("");
           return;
         }
-
         if (sec === "asesmen_dan_tindak_lanjut") {
           const a = doc.data?.asesmen_dan_tindak_lanjut || {};
-          const tabs = [
-            ["diagnostik", "Diagnostik"],
-            ["formatif", "Formatif / LKPD"],
-            ["sumatif", "Sumatif & Kunci"],
-            ["kktp", "Rubrik KKTP"],
-            ["tindak_lanjut", "Remedial & Pengayaan"]
-          ];
+          const tabs = [["diagnostik", "Diagnostik"], ["formatif", "Formatif / LKPD"], ["sumatif", "Sumatif & Kunci"], ["kktp", "Rubrik KKTP"], ["tindak_lanjut", "Remedial & Pengayaan"]];
           const tabHtml = `<div class="flex flex-wrap gap-1.5 pb-2 border-b border-slate-200">${tabs.map(([k, l]) => `<button type="button" data-mod-asstab="${k}" class="px-3 py-1.5 rounded-lg text-xs font-bold ${state.currentModAssTab === k ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-700"}">${escapeHtml(l)}</button>`).join("")}</div>`;
           let panel = "";
-          if (state.currentModAssTab === "diagnostik") {
-            panel = `<textarea rows="4" data-mod-ass="asesmen_diagnostik" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs">${escapeHtml(a.asesmen_diagnostik || "")}</textarea>`;
-          } else if (state.currentModAssTab === "formatif") {
-            panel = `<textarea rows="4" data-mod-ass="asesmen_formatif" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs">${escapeHtml(a.asesmen_formatif || "")}</textarea>`;
-          } else if (state.currentModAssTab === "sumatif") {
-            panel = `<div class="space-y-2"><label class="block text-xs font-bold">Soal Sumatif</label><textarea rows="3" data-mod-ass="asesmen_sumatif" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs">${escapeHtml(a.asesmen_sumatif || "")}</textarea><label class="block text-xs font-bold">Kunci Jawaban</label><textarea rows="3" data-mod-ass="kunci_jawaban" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs">${escapeHtml(a.kunci_jawaban || "")}</textarea></div>`;
-          } else if (state.currentModAssTab === "tindak_lanjut") {
-            panel = `<div class="space-y-2"><label class="block text-xs font-bold">Remedial</label><textarea rows="3" data-mod-ass="remedial" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs">${escapeHtml(a.remedial || "")}</textarea><label class="block text-xs font-bold">Pengayaan</label><textarea rows="3" data-mod-ass="pengayaan" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs">${escapeHtml(a.pengayaan || "")}</textarea></div>`;
-          } else {
-            panel = `<div class="text-xs text-slate-600">Rubrik KKTP 4 level siap dicetak dan diunduh ke Word.</div>`;
-          }
+          if (state.currentModAssTab === "diagnostik") panel = `<textarea rows="4" data-mod-ass="asesmen_diagnostik" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs">${escapeHtml(a.asesmen_diagnostik || "")}</textarea>`;
+          else if (state.currentModAssTab === "formatif") panel = `<textarea rows="4" data-mod-ass="asesmen_formatif" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs">${escapeHtml(a.asesmen_formatif || "")}</textarea>`;
+          else if (state.currentModAssTab === "sumatif") panel = `<div class="space-y-2"><label class="block text-xs font-bold">Soal Sumatif</label><textarea rows="3" data-mod-ass="asesmen_sumatif" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs">${escapeHtml(a.asesmen_sumatif || "")}</textarea><label class="block text-xs font-bold">Kunci Jawaban</label><textarea rows="3" data-mod-ass="kunci_jawaban" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs">${escapeHtml(a.kunci_jawaban || "")}</textarea></div>`;
+          else if (state.currentModAssTab === "tindak_lanjut") panel = `<div class="space-y-2"><label class="block text-xs font-bold">Remedial</label><textarea rows="3" data-mod-ass="remedial" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs">${escapeHtml(a.remedial || "")}</textarea><label class="block text-xs font-bold">Pengayaan</label><textarea rows="3" data-mod-ass="pengayaan" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs">${escapeHtml(a.pengayaan || "")}</textarea></div>`;
+          else panel = `<div class="text-xs text-slate-600">Rubrik KKTP 4 level siap dicetak dan diunduh ke Word.</div>`;
           body.innerHTML = `<div class="space-y-3">${tabHtml}${panel}</div>`;
           return;
         }
-
         const sectionData = doc.data?.[sec];
         body.innerHTML = `<textarea rows="6" data-mod-json-raw="${escapeHtml(sec)}" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-mono">${escapeHtml(typeof sectionData === "string" ? sectionData : JSON.stringify(sectionData || {}, null, 2))}</textarea>`;
       }
@@ -1487,31 +1422,13 @@
         const listEl = document.getElementById("modRevisionHistoryList");
         if (!listEl) return;
         const snaps = await window.AppStore.getDocumentSnapshots(docId);
-        if (!snaps.length) {
-          listEl.innerHTML = `<div class="text-slate-400">Belum ada versi tersimpan.</div>`;
-          return;
-        }
-        listEl.innerHTML = snaps
-          .slice(0, 10)
-          .map((s) => `<div class="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5"><span class="truncate text-slate-700 font-medium">${escapeHtml(s.summary || "Versi tersimpan")}</span><span class="text-[10px] text-slate-400 shrink-0">${escapeHtml(formatShortTime(s.created_at))}</span></div>`)
-          .join("");
-      }
-
-      function scheduleModAutosave(doc) {
-        setSaveStatus("saving", "Menyimpan perubahan...");
-        clearTimeout(state.autosaveTimer);
-        state.autosaveTimer = setTimeout(async () => {
-          state.autosaveTimer = null;
-          await window.AppStore.saveDocument(doc);
-          setSaveStatus("saved", "Tersimpan aman di perangkat ini");
-        }, 400);
+        listEl.innerHTML = !snaps.length
+          ? `<div class="text-slate-400">Belum ada versi tersimpan.</div>`
+          : snaps.slice(0, 10).map((s) => `<div class="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5"><span class="truncate text-slate-700 font-medium">${escapeHtml(s.summary || "Versi tersimpan")}</span><span class="text-[10px] text-slate-400 shrink-0">${escapeHtml(formatShortTime(s.created_at))}</span></div>`).join("");
       }
 
       function flushAutosave() {
-        if (state.autosaveTimer) {
-          clearTimeout(state.autosaveTimer);
-          state.autosaveTimer = null;
-        }
+        if (state.autosaveTimer) { clearTimeout(state.autosaveTimer); state.autosaveTimer = null; }
       }
 
       async function requestModRevision() {
@@ -1519,44 +1436,22 @@
         if (!targetDocId) return;
         const doc = await window.AppStore.getDocumentById(targetDocId);
         if (!doc) return;
-
         const instructionRaw = document.getElementById("modReviseInput").value.trim();
-        if (!instructionRaw) {
-          toast("Tuliskan instruksi perbaikan terlebih dahulu.", "warning");
-          return;
-        }
-
+        if (!instructionRaw) { toast("Tuliskan instruksi perbaikan terlebih dahulu.", "warning"); return; }
         const pii = await piiCheckAndScrub(instructionRaw, doc.class_id || state.context.class_id);
         if (!pii.proceed) return;
 
         const btn = document.getElementById("btnModRevise");
         if (btn) { btn.disabled = true; btn.textContent = "Memproses..."; }
-
         try {
           const mode = document.getElementById("modEdMode").value || "seimbang";
           const res = await safeFetchJson("/api/revise-section", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              section_key: state.currentModSection,
-              current_section_data: doc.data?.[state.currentModSection],
-              user_instruction: pii.scrubbedText,
-              ai_model: MODE_TO_MODEL[mode]
-            })
+            body: JSON.stringify({ section_key: state.currentModSection, current_section_data: doc.data?.[state.currentModSection], user_instruction: pii.scrubbedText, ai_model: MODE_TO_MODEL[mode] })
           });
-
-          if (!res.ok || !res.data?.success) {
-            toast(res.error || "Gagal memuat usulan perbaikan.", "error");
-            return;
-          }
-
-          state.pendingRevision = {
-            targetDocId,
-            sectionKey: state.currentModSection,
-            summary: res.data.revision_summary || "Usulan perbaikan siap ditinjau.",
-            revisedData: res.data.revised_data
-          };
-
+          if (!res.ok || !res.data?.success) { toast(res.error || "Gagal memuat usulan perbaikan.", "error"); return; }
+          state.pendingRevision = { targetDocId, sectionKey: state.currentModSection, summary: res.data.revision_summary || "Usulan perbaikan siap ditinjau.", revisedData: res.data.revised_data };
           document.getElementById("modPendingRevSummary").textContent = state.pendingRevision.summary;
           document.getElementById("modCompareCurrent").textContent = JSON.stringify(doc.data?.[state.currentModSection] || {}, null, 2).slice(0, 600);
           document.getElementById("modCompareProposed").textContent = JSON.stringify(res.data.revised_data || {}, null, 2).slice(0, 600);
@@ -1571,30 +1466,20 @@
         if (!pend) return;
         const doc = await window.AppStore.getDocumentById(pend.targetDocId);
         if (!doc) return;
-
         const prevData = deepClone(doc.data?.[pend.sectionKey]);
         doc.data[pend.sectionKey] = deepClone(pend.revisedData);
-        await window.AppStore.saveDocument(doc, {
-          section_key: pend.sectionKey,
-          summary: pend.summary,
-          data: prevData
-        });
+        await window.AppStore.saveDocument(doc, { section_key: pend.sectionKey, summary: pend.summary, data: prevData });
         state.pendingRevision = null;
         document.getElementById("modPendingRevBox")?.classList.add("hidden");
-        if (state.currentModId === doc.id) {
-          renderModSectionBody(doc);
-          renderModRevisionHistory(doc.id);
-        }
+        if (state.currentModId === doc.id) { renderModSectionBody(doc); renderModRevisionHistory(doc.id); }
         toast("Perubahan berhasil diterapkan.", "success");
       }
 
       async function openPreviewModal() {
         const doc = await window.AppStore.getDocumentById(state.currentModId);
         if (!doc) return;
-        const d = doc.data || {};
-        const iden = d.identitas || {};
-        const a = d.asesmen_dan_tindak_lanjut || {};
-
+        const iden = doc.data?.identitas || {};
+        const a = doc.data?.asesmen_dan_tindak_lanjut || {};
         document.getElementById("printableArea").innerHTML = `
           <div class="space-y-5 text-xs leading-relaxed text-slate-900">
             <div class="text-center border-b-2 border-slate-900 pb-3">
@@ -1634,104 +1519,45 @@
           toast("Komponen ekspor Word belum siap. Pastikan koneksi internet aktif.", "error");
           return;
         }
-        const {
-          Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell,
-          WidthType, AlignmentType, Header, Footer, PageNumber, PageBreak
-        } = window.docx;
-
+        const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, AlignmentType, Header, Footer, PageNumber, PageBreak } = window.docx;
         const iden = doc.data?.identitas || {};
         const a = doc.data?.asesmen_dan_tindak_lanjut || {};
         const makeRow = (cells) => new TableRow({ cantSplit: true, children: cells });
-        const cell = (text, bold = false, pct = null) =>
-          new TableCell({
-            width: pct ? { size: pct, type: WidthType.PERCENTAGE } : undefined,
-            children: [new Paragraph({ children: [new TextRun({ text: String(text || "-"), bold, size: 20 })] })]
-          });
-        const heading = (text) =>
-          new Paragraph({
-            keepNext: true,
-            spacing: { before: 200, after: 80 },
-            children: [new TextRun({ text, bold: true, size: 22 })]
-          });
+        const cell = (text, bold = false, pct = null) => new TableCell({ width: pct ? { size: pct, type: WidthType.PERCENTAGE } : undefined, children: [new Paragraph({ children: [new TextRun({ text: String(text || "-"), bold, size: 20 })] })] });
+        const heading = (text) => new Paragraph({ keepNext: true, spacing: { before: 200, after: 80 }, children: [new TextRun({ text, bold: true, size: 22 })] });
 
         const children = [
-          new Paragraph({
-            alignment: AlignmentType.CENTER,
-            keepNext: true,
-            children: [new TextRun({ text: "MODUL AJAR PEMBELAJARAN MENDALAM", bold: true, size: 24 })]
-          }),
-          new Paragraph({
-            alignment: AlignmentType.CENTER,
-            spacing: { after: 180 },
-            children: [new TextRun({ text: `${iden.topik_materi || doc.title || "Modul Ajar"}`, size: 22 })]
-          }),
+          new Paragraph({ alignment: AlignmentType.CENTER, keepNext: true, children: [new TextRun({ text: "MODUL AJAR PEMBELAJARAN MENDALAM", bold: true, size: 24 })] }),
+          new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 180 }, children: [new TextRun({ text: `${iden.topik_materi || doc.title || "Modul Ajar"}`, size: 22 })] }),
           heading("I. Identitas Modul"),
-          new Table({
-            width: { size: 100, type: WidthType.PERCENTAGE },
-            rows: [
-              makeRow([cell("Satuan Pendidikan", true, 35), cell(iden.satuan_pendidikan)]),
-              makeRow([cell("Mata Pelajaran", true, 35), cell(iden.mata_pelajaran)]),
-              makeRow([cell("Fase / Kelas", true, 35), cell(iden.fase_kelas)]),
-              makeRow([cell("Alokasi Waktu", true, 35), cell(iden.alokasi_waktu)]),
-              makeRow([cell("Nama Penyusun", true, 35), cell(iden.nama_penyusun)])
-            ]
-          }),
+          new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows: [
+            makeRow([cell("Satuan Pendidikan", true, 35), cell(iden.satuan_pendidikan)]),
+            makeRow([cell("Mata Pelajaran", true, 35), cell(iden.mata_pelajaran)]),
+            makeRow([cell("Fase / Kelas", true, 35), cell(iden.fase_kelas)]),
+            makeRow([cell("Alokasi Waktu", true, 35), cell(iden.alokasi_waktu)]),
+            makeRow([cell("Nama Penyusun", true, 35), cell(iden.nama_penyusun)])
+          ]}),
           heading("II. Asesmen & Tindak Lanjut"),
           new Paragraph({ children: [new TextRun({ text: `Asesmen Formatif / LKPD: ${a.asesmen_formatif || "-"}`, size: 20 })] }),
-          new Paragraph({ children: [new TextRun({ text: `Asesmen Sumatif: ${a.asesmen_sumatif || "-"}`, size: 20 })] }),
-          new Paragraph({ keepNext: true, spacing: { before: 300 }, children: [new TextRun({ text: "Mengetahui,", size: 20 })] }),
-          new Table({
-            width: { size: 100, type: WidthType.PERCENTAGE },
-            rows: [
-              makeRow([
-                cell(`Kepala Sekolah\n\n\n${iden.nama_kepsek || "_________________"}`, false, 50),
-                cell(`${iden.tempat_tanggal || todayId()}\nGuru Penyusun\n\n\n${iden.nama_penyusun || "_________________"}`, false, 50)
-              ])
-            ]
-          })
+          new Paragraph({ children: [new TextRun({ text: `Asesmen Sumatif: ${a.asesmen_sumatif || "-"}`, size: 20 })] })
         ];
-
         if (a.kunci_jawaban) {
-          children.push(
-            new Paragraph({ children: [new PageBreak()] }),
-            heading("Lampiran: Kunci Jawaban"),
-            new Paragraph({ children: [new TextRun({ text: a.kunci_jawaban, size: 20 })] })
-          );
+          children.push(new Paragraph({ children: [new PageBreak()] }), heading("Lampiran: Kunci Jawaban"), new Paragraph({ children: [new TextRun({ text: a.kunci_jawaban, size: 20 })] }));
         }
-
         const wordDoc = new Document({
           sections: [{
-            headers: {
-              default: new Header({
-                children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: iden.topik_materi || doc.title || "Modul Ajar", size: 16, color: "64748B" })] })]
-              })
-            },
-            footers: {
-              default: new Footer({
-                children: [
-                  new Paragraph({
-                    alignment: AlignmentType.RIGHT,
-                    children: [
-                      new TextRun({ text: "Halaman ", size: 16 }),
-                      new TextRun({ children: [PageNumber.CURRENT], size: 16 }),
-                      new TextRun({ text: " dari ", size: 16 }),
-                      new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 16 })
-                    ]
-                  })
-                ]
-              })
-            },
+            headers: { default: new Header({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: iden.topik_materi || doc.title || "Modul Ajar", size: 16, color: "64748B" })] })] }) },
+            footers: { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: "Halaman ", size: 16 }), new TextRun({ children: [PageNumber.CURRENT], size: 16 }), new TextRun({ text: " dari ", size: 16 }), new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 16 })] })] }) },
             children
           }]
         });
-
         const blob = await Packer.toBlob(wordDoc);
         window.saveAs(blob, `${sanitizeFilename(iden.topik_materi || doc.title)}.docx`);
         toast("File Word berhasil diunduh.", "success");
       }
 
       /* ---------------------------------------------------------------- */
-      /* 7. DOCUMENT CENTER                                                */
+      /* DOCUMENT CENTER                                                   */
       /* ---------------------------------------------------------------- */
       async function renderDocumentCenter() {
         const list = document.getElementById("docCenterList");
@@ -1739,99 +1565,92 @@
         const q = (document.getElementById("docCenterSearch")?.value || "").trim().toLowerCase();
         const st = document.getElementById("docCenterStatus")?.value || "ALL";
         const docs = await window.AppStore.getDocuments();
-        const filtered = docs.filter((d) => {
-          const matchQ = !q || `${d.title} ${d.doc_type}`.toLowerCase().includes(q);
-          const matchS = st === "ALL" || (st === "STALE" ? Boolean(d.is_stale) : d.status === st);
-          return matchQ && matchS;
-        });
-
-        if (!filtered.length) {
-          list.innerHTML = `<div class="md:col-span-2 lg:col-span-3 bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center text-xs text-slate-500">Belum ada dokumen yang cocok dengan filter ini.</div>`;
-          return;
-        }
-
-        list.innerHTML = filtered
-          .map((d) => `
-            <article class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-2">
-              <div class="flex flex-wrap items-center gap-1.5">
-                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">${escapeHtml(d.doc_type.replace(/_/g, " "))}</span>
-                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700">${escapeHtml(STATUS_LABELS[d.status] || "Draf")}</span>
-                ${d.is_stale ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">Perlu diperbarui</span>` : ""}
-              </div>
-              <h3 class="text-sm font-extrabold text-slate-900 line-clamp-2">${escapeHtml(d.title || "Dokumen")}</h3>
-              <div class="text-[11px] text-slate-400">Diperbarui: ${escapeHtml(formatShortTime(d.updated_at))}</div>
-            </article>`)
-          .join("");
+        const filtered = docs.filter((d) => (!q || `${d.title} ${d.doc_type}`.toLowerCase().includes(q)) && (st === "ALL" || (st === "STALE" ? Boolean(d.is_stale) : d.status === st)));
+        list.innerHTML = !filtered.length
+          ? `<div class="md:col-span-2 lg:col-span-3 bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center text-xs text-slate-500">Belum ada dokumen yang cocok dengan filter ini.</div>`
+          : filtered.map((d) => `
+              <article class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-2">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">${escapeHtml(d.doc_type.replace(/_/g, " "))}</span>
+                  <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700">${escapeHtml(STATUS_LABELS[d.status] || "Draf")}</span>
+                  ${d.is_stale ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">Perlu diperbarui</span>` : ""}
+                </div>
+                <h3 class="text-sm font-extrabold text-slate-900 line-clamp-2">${escapeHtml(d.title || "Dokumen")}</h3>
+                <div class="text-[11px] text-slate-400">Diperbarui: ${escapeHtml(formatShortTime(d.updated_at))}</div>
+              </article>`).join("");
       }
 
       /* ---------------------------------------------------------------- */
-      /* 8. ONBOARDING 3 LANGKAH                                           */
+      /* ONBOARDING 3 LANGKAH (DENGAN teaching_assignments & 2 MODE)       */
       /* ---------------------------------------------------------------- */
       function showOnboardingStep(step) {
         state.onboardingStep = Math.min(Math.max(step, 1), 3);
         [1, 2, 3].forEach((n) => document.getElementById(`obStep${n}`)?.classList.toggle("hidden", n !== state.onboardingStep));
         const labels = {
-          1: "Langkah 1 dari 3 — Identitas Guru & Sekolah",
+          1: "Langkah 1 dari 3 — Mode Mengajar & Identitas",
           2: "Langkah 2 dari 3 — Kelas & Mata Pelajaran",
-          3: "Langkah 3 dari 3 — Daftar Nama Murid (Opsional)"
+          3: "Langkah 3 dari 3 — Daftar Nama Murid (Level Kelas)"
         };
         document.getElementById("obStepLabel").textContent = labels[state.onboardingStep];
         document.getElementById("obBtnPrev")?.classList.toggle("invisible", state.onboardingStep === 1);
         document.getElementById("obBtnNext").textContent = state.onboardingStep === 3 ? "Selesai & Mulai" : "Lanjut";
       }
-
-      function openOnboarding() {
-        showOnboardingStep(1);
-        document.getElementById("modalOnboarding")?.classList.remove("hidden");
-      }
-
-      function closeOnboarding() {
-        document.getElementById("modalOnboarding")?.classList.add("hidden");
-      }
+      function openOnboarding() { showOnboardingStep(1); document.getElementById("modalOnboarding")?.classList.remove("hidden"); }
+      function closeOnboarding() { document.getElementById("modalOnboarding")?.classList.add("hidden"); }
 
       async function finishOnboarding() {
+        const teachingMode = document.querySelector('input[name="obTeachingMode"]:checked')?.value === "guru_mapel" ? "guru_mapel" : "guru_kelas";
         const teacherName = document.getElementById("obTeacherName").value.trim();
         const teacherNip = document.getElementById("obTeacherNip").value.trim();
         const schoolName = document.getElementById("obSchoolName").value.trim();
         const principalName = document.getElementById("obPrincipalName").value.trim();
-        const yearLabel = document.getElementById("obYearLabel").value.trim() || "2026/2027";
+        const yearLabel = window.AppStore.normalizeYearLabel(document.getElementById("obYearLabel").value.trim() || "2026/2027");
         const className = document.getElementById("obClassName").value.trim();
         const classFase = document.getElementById("obClassFase").value;
 
-        await window.AppStore.saveProfileAndSchool(
-          { name: teacherName, nip: teacherNip },
+        const savedPS = await window.AppStore.saveProfileAndSchool(
+          { name: teacherName, nip: teacherNip, teaching_mode: teachingMode },
           { name: schoolName, principal_name: principalName }
         );
         const year = await window.AppStore.saveAcademicYear({ label: yearLabel, is_active: true });
         const sem = await window.AppStore.saveSemester({ academic_year_id: year.id, label: "Ganjil", semester_number: 1, is_active: true });
 
         let classId = "";
+        let firstSubjId = "";
         if (className) {
-          const cls = await window.AppStore.saveClass({ academic_year_id: year.id, name: className, fase: classFase });
-          classId = cls.id;
-
           const checked = [...document.querySelectorAll('input[name="obSubj"]:checked')].map((el) => el.value);
           const custom = document.getElementById("obCustomSubj").value.split(",").map((s) => s.trim()).filter(Boolean);
-          const allSubj = [...new Set([...checked, ...custom])];
-          let firstSubjId = "";
-          for (const sName of allSubj) {
-            const saved = await window.AppStore.saveSubject({ class_id: classId, name: sName, jp_per_week: 4 });
-            if (!firstSubjId) firstSubjId = saved.id;
+          const allSubjNames = [...new Set([...checked, ...custom])];
+          const subjIds = [];
+          for (const sName of allSubjNames) {
+            const savedSubj = await window.AppStore.saveSubject({ class_id: "", name: sName, jp_per_week: 4 });
+            subjIds.push(savedSubj.id);
+            if (!firstSubjId) firstSubjId = savedSubj.id;
           }
+
+          const res = await window.AppStore.saveClassWithSubjects(
+            { academic_year_id: year.id, name: className, fase: classFase },
+            subjIds,
+            year.id,
+            sem.id,
+            savedPS.profile.id
+          );
+          classId = res.class.id;
 
           const paste = document.getElementById("obStudentPaste").value.trim();
           if (paste) {
             const rows = paste.split(/\r?\n/).map((line, i) => ({ name: line.trim(), absen_no: i + 1 })).filter((r) => r.name);
             await window.AppStore.bulkImportStudents(classId, rows);
           }
-
-          await window.AppStore.setActiveContext({
-            academic_year_id: year.id,
-            semester_id: sem.id,
-            class_id: classId,
-            subject_id: firstSubjId
-          });
         }
+
+        await window.AppStore.setActiveContext({
+          active_profile_id: savedPS.profile.id,
+          academic_year_id: year.id,
+          semester_id: sem.id,
+          class_id: classId,
+          subject_id: firstSubjId
+        });
 
         closeOnboarding();
         await refreshContextBar();
@@ -1840,31 +1659,36 @@
       }
 
       /* ---------------------------------------------------------------- */
-      /* 9. DETEKTOR ID DUPLIKAT (HANYA DI LOCALHOST)                      */
-      /* ---------------------------------------------------------------- */
-      function checkDuplicateIds() {
-        const host = window.location.hostname;
-        if (host !== "localhost" && host !== "127.0.0.1") return;
-        const seen = new Set();
-        const dupes = [];
-        document.querySelectorAll("[id]").forEach((el) => {
-          if (seen.has(el.id)) dupes.push(el.id);
-          else seen.add(el.id);
-        });
-        if (dupes.length > 0) {
-          console.warn("[MejaGuru] Ditemukan ID HTML duplikat:", [...new Set(dupes)]);
-        }
-      }
-
-      /* ---------------------------------------------------------------- */
-      /* 10. EVENT DELEGATION & LISTENERS                                  */
+      /* EVENT DELEGATION & LISTENERS                                      */
       /* ---------------------------------------------------------------- */
       document.addEventListener("click", async (e) => {
-        const navBtn = e.target.closest("[data-nav]");
-        if (navBtn) {
-          navigateTo(navBtn.dataset.nav, { subTab: navBtn.dataset.navSubtab });
+        const modeBtn = e.target.closest("[data-teaching-mode]");
+        if (modeBtn) {
+          const newMode = modeBtn.dataset.teachingMode === "guru_mapel" ? "guru_mapel" : "guru_kelas";
+          const prof = await window.AppStore.getTeacherProfile();
+          if (prof) {
+            await window.AppStore.saveProfile({ ...prof, teaching_mode: newMode });
+          } else {
+            const saved = await window.AppStore.saveProfile({ name: "", teaching_mode: newMode, is_active: true });
+            await window.AppStore.setActiveContext({ active_profile_id: saved.id });
+          }
+          await refreshContextBar();
+          renderMasterView();
+          toast(`Mode mengajar diubah ke ${newMode === "guru_mapel" ? "Guru Mata Pelajaran" : "Guru Kelas"}.`, "info");
           return;
         }
+
+        const selClassBtn = e.target.closest("[data-master-select-class]");
+        if (selClassBtn) {
+          await window.AppStore.setActiveContext({ class_id: selClassBtn.dataset.masterSelectClass });
+          await refreshContextBar();
+          renderMasterView();
+          return;
+        }
+
+        const navBtn = e.target.closest("[data-nav]");
+        if (navBtn) { navigateTo(navBtn.dataset.nav, { subTab: navBtn.dataset.navSubtab }); return; }
+
         const uiBtn = e.target.closest("[data-ui-action]");
         if (uiBtn) {
           const act = uiBtn.dataset.uiAction;
@@ -1885,12 +1709,7 @@
             renderHomeView();
             toast("Data contoh siap dicoba.", "success");
           } else if (act === "clear-sample") {
-            const ok = await confirmModal({
-              title: "Hapus Data Contoh?",
-              body: "Seluruh data contoh (kelas, mapel, TP, dan nama murid fiktif) akan dihapus dari perangkat Anda.",
-              confirmText: "Ya, Hapus",
-              danger: true
-            });
+            const ok = await confirmModal({ title: "Hapus Data Contoh?", body: "Seluruh data contoh akan dihapus dari perangkat Anda.", confirmText: "Ya, Hapus", danger: true });
             if (ok) {
               await window.AppStore.clearSampleData();
               await refreshContextBar();
@@ -1898,17 +1717,14 @@
               toast("Data contoh berhasil dihapus.", "success");
             }
           } else if (act === "import-students") {
-            if (!state.context.class_id) {
-              toast("Pilih atau buat kelas terlebih dahulu.", "warning");
-              return;
-            }
+            if (!state.context.class_id) { toast("Pilih atau buat kelas terlebih dahulu.", "warning"); return; }
             const raw = document.getElementById("masterStudentPaste").value.trim();
             const rows = raw.split(/\r?\n/).map((line) => ({ name: line.trim() })).filter((r) => r.name);
             if (!rows.length) return;
             await window.AppStore.bulkImportStudents(state.context.class_id, rows);
             document.getElementById("masterStudentPaste").value = "";
             renderMasterView();
-            toast(`${rows.length} nama murid berhasil ditambahkan.`, "success");
+            toast(`${rows.length} nama murid berhasil diimpor.`, "success");
           } else if (act === "export-backup") {
             const data = await window.AppStore.exportAllBackup();
             const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
@@ -1923,95 +1739,59 @@
         const modAct = e.target.closest("[data-mod-action]");
         if (modAct) {
           const a = modAct.dataset.modAction;
-          if (a === "new-wizard") {
-            document.getElementById("modEditorBox")?.classList.add("hidden");
-            document.getElementById("modWizardBox")?.classList.remove("hidden");
-          } else if (a === "close-wizard") document.getElementById("modWizardBox")?.classList.add("hidden");
+          if (a === "new-wizard") { document.getElementById("modEditorBox")?.classList.add("hidden"); document.getElementById("modWizardBox")?.classList.remove("hidden"); }
+          else if (a === "close-wizard") document.getElementById("modWizardBox")?.classList.add("hidden");
           else if (a === "save-draft") await saveWizardDraft();
           else if (a === "generate-ai") await generateWizardWithAI();
-          else if (a === "close-editor") {
-            document.getElementById("modEditorBox")?.classList.add("hidden");
-            renderModuleList();
-          } else if (a === "open-preview") await openPreviewModal();
+          else if (a === "close-editor") { document.getElementById("modEditorBox")?.classList.add("hidden"); renderModuleList(); }
+          else if (a === "open-preview") await openPreviewModal();
           else if (a === "close-preview") document.getElementById("modalPreview")?.classList.add("hidden");
           else if (a === "print-preview") window.print();
           else if (a === "export-docx") await exportCurrentDocToDocx();
           else if (a === "request-revision") await requestModRevision();
           else if (a === "apply-revision") await applyPendingRevision();
-          else if (a === "discard-revision") {
-            state.pendingRevision = null;
-            document.getElementById("modPendingRevBox")?.classList.add("hidden");
-          }
+          else if (a === "discard-revision") { state.pendingRevision = null; document.getElementById("modPendingRevBox")?.classList.add("hidden"); }
           return;
         }
 
         const modOpen = e.target.closest("[data-mod-open]");
         if (modOpen) { await openModuleEditor(modOpen.dataset.modOpen); return; }
-
         const modDel = e.target.closest("[data-mod-del]");
         if (modDel) {
-          const ok = await confirmModal({ title: "Hapus Modul Ajar?", body: "Modul ini akan dihapus permanen dari perangkat Anda.", confirmText: "Hapus", danger: true });
-          if (ok) {
-            await window.AppStore.deleteDocument(modDel.dataset.modDel);
-            renderModuleList();
-            toast("Modul Ajar dihapus.", "success");
-          }
+          const ok = await confirmModal({ title: "Hapus Modul Ajar?", body: "Modul ini akan dihapus permanen.", confirmText: "Hapus", danger: true });
+          if (ok) { await window.AppStore.deleteDocument(modDel.dataset.modDel); renderModuleList(); toast("Modul Ajar dihapus.", "success"); }
           return;
         }
-
         const modSec = e.target.closest("[data-mod-section]");
-        if (modSec && state.currentModId) {
-          state.currentModSection = modSec.dataset.modSection;
-          const doc = await window.AppStore.getDocumentById(state.currentModId);
-          renderModSectionBody(doc);
-          return;
-        }
-
+        if (modSec && state.currentModId) { state.currentModSection = modSec.dataset.modSection; renderModSectionBody(await window.AppStore.getDocumentById(state.currentModId)); return; }
         const modAssTab = e.target.closest("[data-mod-asstab]");
-        if (modAssTab && state.currentModId) {
-          state.currentModAssTab = modAssTab.dataset.modAsstab;
-          const doc = await window.AppStore.getDocumentById(state.currentModId);
-          renderModSectionBody(doc);
-          return;
-        }
+        if (modAssTab && state.currentModId) { state.currentModAssTab = modAssTab.dataset.modAsstab; renderModSectionBody(await window.AppStore.getDocumentById(state.currentModId)); return; }
 
         const delClass = e.target.closest("[data-master-del-class]");
         if (delClass) {
-          const ok = await confirmModal({ title: "Hapus Kelas?", body: "Data kelas ini akan dihapus.", confirmText: "Hapus", danger: true });
-          if (ok) {
-            await window.AppStore.deleteClass(delClass.dataset.masterDelClass);
-            await refreshContextBar();
-            renderMasterView();
-          }
+          const ok = await confirmModal({ title: "Hapus Kelas?", body: "Data kelas dan relasi mapelnya akan dihapus.", confirmText: "Hapus", danger: true });
+          if (ok) { await window.AppStore.deleteClass(delClass.dataset.masterDelClass); await refreshContextBar(); renderMasterView(); }
           return;
         }
         const delSubj = e.target.closest("[data-master-del-subj]");
-        if (delSubj) {
-          await window.AppStore.deleteSubject(delSubj.dataset.masterDelSubj);
-          await refreshContextBar();
-          renderMasterView();
-          return;
-        }
+        if (delSubj) { await window.AppStore.deleteSubject(delSubj.dataset.masterDelSubj); await refreshContextBar(); renderMasterView(); return; }
         const delStu = e.target.closest("[data-master-del-stu]");
-        if (delStu) {
-          await window.AppStore.deleteStudent(delStu.dataset.masterDelStu);
-          renderMasterView();
-        }
+        if (delStu) { await window.AppStore.deleteStudent(delStu.dataset.masterDelStu); renderMasterView(); }
+      });
+
+      document.getElementById("mpProfileSwitcher")?.addEventListener("change", async (e) => {
+        const pid = e.target.value;
+        if (!pid) return;
+        await window.AppStore.setActiveProfile(pid);
+        await refreshContextBar();
+        renderMasterView();
       });
 
       document.getElementById("masterProfileForm")?.addEventListener("submit", async (e) => {
         e.preventDefault();
         await window.AppStore.saveProfileAndSchool(
-          {
-            name: document.getElementById("mpTeacherName").value.trim(),
-            nip: document.getElementById("mpTeacherNip").value.trim()
-          },
-          {
-            name: document.getElementById("mpSchoolName").value.trim(),
-            principal_name: document.getElementById("mpPrincipalName").value.trim(),
-            principal_nip: document.getElementById("mpPrincipalNip").value.trim(),
-            city: document.getElementById("mpSchoolCity").value.trim()
-          }
+          { name: document.getElementById("mpTeacherName").value.trim(), nip: document.getElementById("mpTeacherNip").value.trim() },
+          { name: document.getElementById("mpSchoolName").value.trim(), principal_name: document.getElementById("mpPrincipalName").value.trim(), principal_nip: document.getElementById("mpPrincipalNip").value.trim(), city: document.getElementById("mpSchoolCity").value.trim() }
         );
         toast("Profil dan data sekolah disimpan.", "success");
       });
@@ -2020,11 +1800,7 @@
         e.preventDefault();
         const name = document.getElementById("mcClassName").value.trim();
         const fase = document.getElementById("mcClassFase").value;
-        const saved = await window.AppStore.saveClass({
-          academic_year_id: state.context.academic_year_id,
-          name,
-          fase
-        });
+        const saved = await window.AppStore.saveClass({ academic_year_id: state.context.academic_year_id, name, fase });
         document.getElementById("mcClassName").value = "";
         await window.AppStore.setActiveContext({ class_id: saved.id });
         await refreshContextBar();
@@ -2036,11 +1812,17 @@
         e.preventDefault();
         const name = document.getElementById("msSubjectName").value.trim();
         const jp = Number(document.getElementById("msSubjectJp").value) || 4;
-        await window.AppStore.saveSubject({
-          class_id: state.context.class_id,
-          name,
-          jp_per_week: jp
-        });
+        const saved = await window.AppStore.saveSubject({ class_id: state.context.class_id, name, jp_per_week: jp });
+        if (state.context.class_id) {
+          await window.AppStore.upsertAssignment({
+            academic_year_id: state.context.academic_year_id,
+            semester_id: state.context.semester_id,
+            profile_id: state.context.active_profile_id,
+            class_id: state.context.class_id,
+            subject_id: saved.id,
+            jp_per_week: jp
+          });
+        }
         document.getElementById("msSubjectName").value = "";
         await refreshContextBar();
         renderMasterView();
@@ -2051,27 +1833,25 @@
         const file = e.target.files?.[0];
         if (!file) return;
         try {
-          const text = await file.text();
-          const parsed = JSON.parse(text);
-          await window.AppStore.importAllBackup(parsed);
+          await window.AppStore.importAllBackup(JSON.parse(await file.text()));
           await refreshContextBar();
           renderHomeView();
           toast("Data cadangan berhasil dipulihkan.", "success");
         } catch {
           toast("File cadangan tidak valid atau rusak.", "error");
-        } finally {
-          e.target.value = "";
-        }
+        } finally { e.target.value = ""; }
       });
 
+      // Cascading Top Context Bar
       ["ctxYearSelect", "ctxSemesterSelect", "ctxClassSelect", "ctxSubjectSelect"].forEach((id) => {
         document.getElementById(id)?.addEventListener("change", async () => {
-          await window.AppStore.setActiveContext({
+          const partial = {
             academic_year_id: document.getElementById("ctxYearSelect").value,
             semester_id: document.getElementById("ctxSemesterSelect").value,
             class_id: document.getElementById("ctxClassSelect").value,
             subject_id: document.getElementById("ctxSubjectSelect").value
-          });
+          };
+          await window.AppStore.setActiveContext(partial);
           await refreshContextBar();
           if (state.currentView === "home-view") renderHomeView();
           else if (state.currentView === "master-view") renderMasterView();
@@ -2097,31 +1877,18 @@
       window.addEventListener("beforeunload", flushAutosave);
       window.addEventListener("pagehide", flushAutosave);
 
-      /* Ekspos API global */
-      window.MejaGuruUI = Object.freeze({
-        toast,
-        confirmModal,
-        safeFetchJson,
-        piiCheckAndScrub,
-        openWizardFromCurriculum,
-        navigateTo,
-        setSaveStatus
-      });
+      window.MejaGuruUI = Object.freeze({ toast, confirmModal, safeFetchJson, piiCheckAndScrub, openWizardFromCurriculum, navigateTo, setSaveStatus });
       window.navigateTo = navigateTo;
       window.openWizardFromCurriculum = openWizardFromCurriculum;
 
-      /* Inisialisasi Aplikasi */
       document.addEventListener("DOMContentLoaded", async () => {
-        checkDuplicateIds();
         if (window.EventBus && window.AppStore) {
           window.EventBus.on(window.EventBus.EVENTS.READY, async () => {
             await refreshContextBar();
             renderHomeView();
             const classes = await window.AppStore.getClasses();
             const subjects = await window.AppStore.getSubjects();
-            if (classes.length === 0 || subjects.length === 0) {
-              openOnboarding();
-            }
+            if (classes.length === 0 || subjects.length === 0) openOnboarding();
           }, "shell:ready");
           await window.AppStore.init();
         }
@@ -2129,9 +1896,7 @@
     })();
   </script>
 
-  <!-- =================================================================== -->
-  <!-- 5) MODUL FITUR (URUTAN WAJIB)                                       -->
-  <!-- =================================================================== -->
+  <!-- MODUL FITUR -->
   <script src="./attendance.js"></script>
   <script src="./curriculum.js"></script>
   <script src="./journal.js"></script>
